@@ -455,3 +455,23 @@ body { background: var(--ds-page); }
 .jme-seg-b.is-on { background: var(--ds-ink); border-color: var(--ds-ink); color: #fff; font-weight: 600; }
 .jme-row2 { display: flex; gap: 10px; }
 .jme-row2 .jme-field { flex: 1; min-width: 0; }
+
+/* month navigation and per-period unit rows */
+.jme-mnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--ds-hairline); border-radius: 12px; padding: 6px 8px; margin: 4px 0 10px; background: #fff; }
+.jme-mnav-b { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ds-ink); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.jme-mnav-b:disabled { color: var(--ds-ink-3); cursor: default; }
+.jme-mnav-l { font-size: 13px; font-weight: 600; }
+.jme-msum { font-size: 11.5px; color: var(--ds-ink-2); margin: 0 0 10px; }
+.jme-units { border: 1px solid var(--ds-hairline); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+.jme-unit { border-bottom: 1px solid var(--ds-hairline); padding: 9px 11px; }
+.jme-unit:last-child { border-bottom: 0; }
+.jme-unit.is-wait { background: rgba(216, 183, 106, 0.1); }
+.jme-unit-top { display: flex; align-items: center; gap: 8px; }
+.jme-unit-lb { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; }
+.jme-unit-amt { font-size: 12.5px; color: var(--ds-ink-2); }
+.jme-unit-acts { display: flex; gap: 7px; margin-top: 8px; }
+.jme-unit-acts .jme-primary, .jme-unit-acts .jme-ghost { min-height: 38px; font-size: 12px; }
+.jme-unit-note { font-size: 11px; color: #8a4a44; margin-top: 5px; }
+.jme-claimbox { border: 1px solid var(--ds-border); border-radius: 12px; padding: 12px; background: #fff; }
+.jme-claimbox .jme-field { margin-bottom: 10px; }
+.jme-unit-undo { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 11.5px; color: var(--ds-ink-3); text-decoration: underline; cursor: pointer; }

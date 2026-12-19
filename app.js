@@ -33,12 +33,48 @@
         if (rec.m) return 'wait';
         return 'none';
     }
+    function daysIn(mk) { var p = parts(mk); return new Date(p.y, p.m, 0).getDate(); }
+    function unitsOf(freq, mk) {
+        if (freq === 'daily') return daysIn(mk);
+        if (freq === 'weekly') return Math.ceil(daysIn(mk) / 7);
+        return 1;
+    }
+    function unitLabel(freq, i) {
+        if (freq === 'daily') return 'يوم ' + i;
+        if (freq === 'weekly') return 'الأسبوع ' + i;
+        if (freq === 'yearly') return 'دفعة السنة';
+        return 'الشهر';
+    }
+    function recKey(mid, mk, u) { return mid + '|' + mk + '|' + u; }
+    function unitRec(mid, mk, u) { return state.records[recKey(mid, mk, u)]; }
+    function monthStats(member, mk) {
+        var n = unitsOf(member.freq, mk);
+        var out = { n: n, paid: 0, wait: 0, canceled: 0, due: 0, paidAmount: 0, waitAmount: 0 };
+        for (var i = 1; i <= n; i += 1) {
+            var rec = unitRec(member.id, mk, i);
+            var st = statusOf(rec);
+            var amt = Number((rec && rec.amount) || member.installment || 0);
+            if (st === 'both') { out.paid += 1; out.paidAmount += amt; }
+            else if (st === 'wait') { out.wait += 1; out.waitAmount += amt; }
+            else if (st === 'canceled') { out.canceled += 1; }
+            else out.due += 1;
+        }
+        return out;
+    }
+    function monthStatus(member, mk) {
+        var s = monthStats(member, mk);
+        if (s.wait) return 'wait';
+        if (s.paid === s.n) return 'both';
+        if (s.paid > 0) return 'partial';
+        if (s.canceled) return 'canceled';
+        return 'none';
+    }
     function linkIcon() {
         return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9.6 14.4l4.8-4.8"/><path d="M7.2 12.4l-1.6 1.6a3.4 3.4 0 0 0 4.8 4.8l1.6-1.6"/><path d="M16.8 11.6l1.6-1.6a3.4 3.4 0 0 0-4.8-4.8l-1.6 1.6"/></svg>';
     }
     function badgeShort(status) {
-        var s = status === 'both' ? PAID : status === 'wait' ? WAIT : status === 'canceled' ? CAN : DUE;
-        var text = status === 'both' ? 'اتدفع' : status === 'wait' ? 'مستني' : status === 'canceled' ? 'ملغي' : 'لسه';
+        var s = status === 'both' ? PAID : (status === 'wait' || status === 'partial') ? WAIT : status === 'canceled' ? CAN : DUE;
+        var text = status === 'both' ? 'اتدفع' : status === 'wait' ? 'مستني' : status === 'partial' ? 'جزئي' : status === 'canceled' ? 'ملغي' : 'لسه';
         return '<i class="jme-badge" style="background:' + s.bg + ';color:' + s.fg + ';border-color:' + s.line + '">' + text + '</i>';
     }
     function badge(status) {
@@ -71,17 +107,23 @@
         var records = {};
         var currentIndex = CIRCLE.months.indexOf(CIRCLE.current);
         var past = CIRCLE.months.slice(0, currentIndex);
-        members.forEach(function (member, mi) {
-            past.forEach(function (month, pi) {
-                if (member.headId !== '4172') return;
-                var day = ((mi + pi) % 5) + 2;
-                records[member.id + '|' + month] = { m: day, h: day };
+        var unpaidNow = ['m1', 'm5', 'm8', 'm10'];
+        members.forEach(function (member) {
+            if (member.headId !== '4172') return;
+            past.forEach(function (mk) {
+                var n = unitsOf(member.freq, mk);
+                for (var u = 1; u <= n; u += 1) {
+                    records[recKey(member.id, mk, u)] = { m: 3, amount: member.installment, h: 3 };
+                }
             });
+            if (unpaidNow.indexOf(member.id) > -1) return;
+            var nNow = unitsOf(member.freq, CIRCLE.current);
+            var paidNow = member.freq === 'daily' ? 3 : nNow;
+            for (var u2 = 1; u2 <= paidNow; u2 += 1) {
+                records[recKey(member.id, CIRCLE.current, u2)] = { m: 4, amount: member.installment, h: 4 };
+            }
         });
-        ['m2', 'm4', 'm6', 'm7', 'm9', 'm11', 'm12'].forEach(function (id, i) {
-            records[id + '|' + CIRCLE.current] = { m: 5 + i, h: 5 + i };
-        });
-        records['m3|' + CIRCLE.current] = { m: 4 };
+        records[recKey('m3', CIRCLE.current, 1)] = { m: 4, amount: 1000 };
         return { heads: heads, members: members, records: records, session: { role: null } };
     }
 
@@ -90,6 +132,7 @@
         openId: null, creating: false, pickingHead: false, draft: '', createDraft: '',
         createName: 'جمعية الشلة', createHead: '', createNames: SEED_NAMES.slice(),
         join: { name: '', code: '', freq: '', installment: '', total: '' },
+        monthIndex: CIRCLE.months.indexOf(CIRCLE.current), claimAmount: '',
         joinError: '', flash: ''
     };
 
@@ -126,19 +169,26 @@
         return state.members.filter(function (m) { return m.code === clean; })[0] || null;
     }
     function membersOf(headId) { return state.members.filter(function (m) { return m.headId === headId; }); }
-    function recOf(id) { return state.records[id + '|' + month]; }
     function counts(headId) {
         var out = { paid: 0, wait: 0, due: 0 };
         membersOf(headId).forEach(function (member) {
-            var st = statusOf(recOf(member.id));
+            var st = monthStatus(member, month);
             if (st === 'both') out.paid += 1;
             else if (st === 'wait') out.wait += 1;
             else out.due += 1;
         });
         return out;
     }
-    function claims(headId) {
-        return membersOf(headId).filter(function (member) { return statusOf(recOf(member.id)) === 'wait'; });
+    function pendingClaims(headId, mk) {
+        var list = [];
+        membersOf(headId).forEach(function (member) {
+            var n = unitsOf(member.freq, mk);
+            for (var u = 1; u <= n; u += 1) {
+                var rec = unitRec(member.id, mk, u);
+                if (statusOf(rec) === 'wait') list.push({ member: member, unit: u, rec: rec });
+            }
+        });
+        return list;
     }
     function expected(headId) {
         return membersOf(headId).reduce(function (sum, m) { return sum + Number(m.installment || 0); }, 0);
@@ -148,8 +198,8 @@
             return m.freq === 'monthly' ? sum + Number(m.installment || 0) : sum;
         }, 0);
     }
-    function patch(id, change) {
-        var key = id + '|' + month;
+    function patchUnit(mid, mk, unit, change) {
+        var key = recKey(mid, mk, unit);
         var current = state.records[key] || {};
         var next = {};
         Object.keys(current).forEach(function (k) { next[k] = current[k]; });
@@ -220,15 +270,15 @@
     }
 
     function messagesBlock(headId) {
-        var list = claims(headId);
+        var list = pendingClaims(headId, month);
         if (!list.length) return '';
         var items = list.map(function (claim) {
             return '<div class="jme-msg">' +
-                '<div class="jme-msg-t">' + esc(claim.name) + ' سجل إنه دفع ' + money(claim.installment) + ' ج.م — ' + monthLabel(month) + '</div>' +
-                '<div class="jme-msg-d">راجع بنفسك: وصلوا منه ولا لأ. لحد ما تأكد، مش محسوبين على حد.</div>' +
+                '<div class="jme-msg-t">' + esc(claim.member.name) + ' — ' + unitLabel(claim.member.freq, claim.unit) + ' ' + monthLabel(month, true) + ' — ' + money(claim.rec.amount || claim.member.installment) + ' ج.م</div>' +
+                '<div class="jme-msg-d">العضو بيقول إنه دفع. لحد ما تأكد، مش محسوب على حد.</div>' +
                 '<div class="jme-msg-a">' +
-                '<button type="button" class="jme-primary jme-sm" data-act="confirm" data-id="' + claim.id + '">أكد إن الفلوس وصلت</button>' +
-                '<button type="button" class="jme-ghost jme-sm" data-act="cancel-claim" data-id="' + claim.id + '">لغى الدفع</button>' +
+                '<button type="button" class="jme-primary jme-sm" data-act="confirm" data-id="' + claim.member.id + '" data-unit="' + claim.unit + '">تأكيد الدفع</button>' +
+                '<button type="button" class="jme-ghost jme-sm" data-act="cancel-claim" data-id="' + claim.member.id + '" data-unit="' + claim.unit + '">إلغاء</button>' +
                 '</div></div>';
         }).join('');
         return '<div class="jme-msgs"><div class="jme-msgs-h"><span>رسايل</span><span class="jme-msgs-n">' + list.length + '</span></div>' + items + '</div>';
@@ -239,8 +289,7 @@
         var c = counts(head.id);
         var linked = list.filter(function (m) { return m.joined; }).length;
         var rows = list.map(function (member) {
-            var rec = recOf(member.id);
-            var st = statusOf(rec);
+            var st = monthStatus(member, month);
             return '<button type="button" class="jme-row" data-act="open" data-id="' + member.id + '">' +
                 '<span class="jme-nm"><span class="jme-name">' + esc(member.name) + '</span>' +
                 (member.joined ? '<span class="jme-link">' + linkIcon() + ' متوصل</span>' : '<span class="jme-nolink">لسه ما سجلش</span>') +
@@ -251,12 +300,12 @@
                 '<span>' + badgeShort(st) + '</span>' +
                 '</button>';
         }).join('');
-        var waiting = claims(head.id).length;
+        var waiting = pendingClaims(head.id, month).length;
         var hint = waiting === 0
-            ? 'مفيش رسايل مستنية. اضغط على أي اسم تشوف سجله وتأكد الدفع.'
+            ? 'مفيش رسايل مستنية. اضغط على أي اسم تشوف شهوره.'
             : waiting === 1
-                ? 'عضو واحد مستني تأكيدك — الرسالة فوق.'
-                : waiting + ' أعضاء مستنيين تأكيدك — الرسايل فوق.';
+                ? 'فيه دفعة واحدة مستنية تأكيدك — الرسالة فوق.'
+                : waiting + ' دفعات مستنية تأكيدك — الرسايل فوق.';
         return '<div>' +
             '<div class="jme-topbar"><span class="jme-topbar-t">رئيس الجمعية: ' + esc(head.name) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
             messagesBlock(head.id) +
@@ -280,60 +329,69 @@
             '</div>';
     }
 
-    function detailScreen(head, member) {
-        var rec = recOf(member.id) || {};
-        var st = statusOf(rec);
-        var html = '<div>' +
+    function monthNav(mk) {
+        var idx = CIRCLE.months.indexOf(mk);
+        var prev = idx > 0;
+        var next = idx < CIRCLE.months.length - 1;
+        return '<div class="jme-mnav">' +
+            '<button type="button" class="jme-mnav-b" data-act="month-prev"' + (prev ? '' : ' disabled') + '>السابق</button>' +
+            '<span class="jme-mnav-l">' + monthLabel(mk) + '</span>' +
+            '<button type="button" class="jme-mnav-b" data-act="month-next"' + (next ? '' : ' disabled') + '>التالي</button>' +
+            '</div>';
+    }
+
+    function unitRows(member, mk, mode) {
+        var n = unitsOf(member.freq, mk);
+        var rows = '';
+        for (var u = 1; u <= n; u += 1) {
+            var rec = unitRec(member.id, mk, u);
+            var st = statusOf(rec);
+            var amount = money((rec && rec.amount) || member.installment);
+            var acts = '';
+            if (mode === 'head' && st === 'wait') {
+                acts = '<div class="jme-unit-acts">' +
+                    '<button type="button" class="jme-primary jme-sm" data-act="confirm" data-id="' + member.id + '" data-unit="' + u + '">تأكيد الدفع</button>' +
+                    '<button type="button" class="jme-ghost jme-sm" data-act="cancel-claim" data-id="' + member.id + '" data-unit="' + u + '">إلغاء</button>' +
+                    '</div>';
+            } else if (mode === 'head' && st === 'both') {
+                acts = '<div class="jme-unit-acts"><button type="button" class="jme-unit-undo" data-act="undo" data-id="' + member.id + '" data-unit="' + u + '">تراجع عن التأكيد</button></div>';
+            } else if (st === 'canceled') {
+                acts = '<div class="jme-unit-note">الرئيس لغى الدفعة دي.</div>';
+            }
+            rows += '<div class="jme-unit' + (st === 'wait' ? ' is-wait' : '') + '">' +
+                '<div class="jme-unit-top"><span class="jme-unit-lb">' + unitLabel(member.freq, u) + '</span>' +
+                '<span class="jme-unit-amt">' + amount + ' ج.م</span>' + badge(st) + '</div>' +
+                acts + '</div>';
+        }
+        return rows;
+    }
+
+    function monthSummary(member, mk) {
+        var s = monthStats(member, mk);
+        return '<p class="jme-msum">اتدفع ' + s.paid + ' من ' + s.n + ' · ' + money(s.paidAmount) + ' ج.م' +
+            (s.wait ? ' · مستني التأكيد ' + money(s.waitAmount) + ' ج.م' : '') + '</p>';
+    }
+
+    function memberPage(head, member) {
+        var mk = CIRCLE.months[ui.monthIndex];
+        return '<div>' +
             '<button type="button" class="jme-back" data-act="close-detail"><span aria-hidden="true">›</span> رجوع للقائمة</button>' +
             '<div class="jme-who"><div class="jme-av" aria-hidden="true">' + esc(member.name.slice(0, 1)) + '</div>' +
-            '<div><div class="jme-who-name">' + esc(member.name) + '</div><div class="jme-who-sub">' + FREQ[member.freq] + ' · ' + money(member.installment) + ' ج.م · المبلغ الكلي ' + money(member.total) + ' ج.م</div></div></div>' +
+            '<div><div class="jme-who-name">' + esc(member.name) + '</div><div class="jme-who-sub">' + FREQ[member.freq] + ' · ' + money(member.installment) + ' ج.م · القبض النهائي ' + money(member.total) + ' ج.م</div></div></div>' +
+            (member.joined
+                ? '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل بيك<small>سجل بالكود، وسجله مربوط بسجلك.</small></div></div>'
+                : '<div class="jme-linkbar is-off">' + linkIcon() + '<div>لسه ما سجلش<small>ابعتله كوده. أول ما يسجل، هيتوصل بيك هنا.</small></div></div>') +
             '<div class="jme-codecard jme-codecard-sm">' +
             '<div class="jme-code-lb">كود العضو</div>' +
             '<div class="jme-code" dir="ltr">' + esc(member.code) + '</div>' +
             '<div class="jme-code-actions"><button type="button" class="jme-share" data-act="copy-member" data-id="' + member.id + '">انسخ الكود</button>' +
             '<a class="jme-share" href="' + shareLink('كودك في ' + head.circle + ': ' + member.code + '\nادخل التطبيق، اختار «أنا عضو»، واكتب اسمك والكود.') + '" target="_blank" rel="noreferrer">ابعتهوله على واتساب</a></div>' +
             '<button type="button" class="jme-ghost jme-code-new" data-act="new-code" data-id="' + member.id + '">كود جديد للعضو</button>' +
-            '</div>';
-
-        if (member.joined) {
-            html += '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل بيك<small>العضو ده سجل بالكود، وسجله مربوط بسجلك.</small></div></div>';
-        } else {
-            html += '<div class="jme-linkbar is-off">' + linkIcon() + '<div>لسه ما سجلش<small>ابعتله كوده. أول ما يسجل، هيتوصل بيك هنا.</small></div></div>';
-        }
-
-        if (st === 'wait') {
-            html += '<div class="jme-alert"><div class="jme-alert-t"><span class="jme-alert-ic" aria-hidden="true">!</span> محتاج تأكيدك</div>' +
-                '<div class="jme-alert-d">' + esc(member.name) + ' سجل إنه دفع ' + money(member.installment) + ' ج.م' + (rec.m ? ' يوم ' + rec.m + ' ' + monthLabel(month, true) : '') + '. لحد ما تأكد، الدفعة مش محسوبة على حد.</div></div>';
-        } else if (st === 'canceled') {
-            html += '<div class="jme-alert"><div class="jme-alert-t"><span class="jme-alert-ic" aria-hidden="true">!</span> الدفعة دي ملغية</div>' +
-                '<div class="jme-alert-d">إنت لغيت الدفع ده. ' + esc(member.name) + ' شايف إنه ما اتأكدش، ولسه مسجل عليه لسه.</div></div>';
-        } else if (st === 'none') {
-            html += '<div class="jme-alert"><div class="jme-alert-t"><span class="jme-alert-ic" aria-hidden="true">!</span> لسه مفيش دفعة</div>' +
-                '<div class="jme-alert-d">محدش سجل الدفعة الشهر ده لسه. لو استلمت الفلوس، أكدها من تحت.</div></div>';
-        } else {
-            html += '<div class="jme-ok"><span class="jme-ok-ic" aria-hidden="true">✓</span> الدفعة مؤكدة: ' + esc(member.name) + ' سجل، وإنت أكدت الاستلام.</div>';
-        }
-
-        html += '<div class="jme-recs">' +
-            '<div class="jme-rec"><div class="jme-rec-lb">سجل العضو</div>' +
-            (rec.m
-                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> سجل إنه دفع ' + money(member.installment) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.m + ' ' + monthLabel(month, true) + '</div>'
-                : '<div class="jme-rec-st"><span class="jme-tick n" aria-hidden="true">–</span> لسه ما سجلش</div><div class="jme-rec-dt">مفيش تسجيل من ناحية العضو</div>') +
             '</div>' +
-            '<div class="' + (rec.h ? 'jme-rec' : 'jme-rec is-empty') + '"><div class="jme-rec-lb">تأكيد الرئيس</div>' +
-            (rec.h
-                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> أكدت إنك استلمت ' + money(member.installment) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.h + ' ' + monthLabel(month, true) + '</div>'
-                : '<div class="jme-rec-st"><span class="jme-tick n" aria-hidden="true">–</span> لسه ما أكدتش</div><div class="jme-rec-dt">مفيش تأكيد من ناحيتك</div>') +
-            '</div></div>';
-
-        if (rec.note) html += '<p class="jme-note-line">' + esc(rec.note) + '</p>';
-
-        html += '<div class="jme-actions">';
-        if (st !== 'both') html += '<button type="button" class="jme-primary" data-act="confirm" data-id="' + member.id + '">أكد إن الفلوس وصلت</button>';
-        if (st === 'wait') html += '<button type="button" class="jme-ghost" data-act="cancel-claim" data-id="' + member.id + '">لغى الدفع</button>';
-        if (st === 'both') html += '<button type="button" class="jme-ghost" data-act="undo" data-id="' + member.id + '">تراجع عن التأكيد</button>';
-        html += '</div></div>';
-        return html;
+            monthNav(mk) +
+            monthSummary(member, mk) +
+            '<div class="jme-units">' + unitRows(member, mk, 'head') + '</div>' +
+            '</div>';
     }
 
     function freqButtons() {
@@ -359,53 +417,28 @@
             '</div>';
     }
 
-    function memberScreen(head, person) {
-        var rec = recOf(person.id) || {};
-        var st = statusOf(rec);
-        var note = st === 'both'
-            ? 'الدفعة مؤكدة: إنت سجلت، ورئيس الجمعية أكد إنه استلم.'
-            : st === 'wait'
-                ? 'سجلت إنك دفعت يوم ' + (rec.m || todayDay()) + ' ' + monthLabel(month, true) + '. مستني تأكيد رئيس الجمعية. لحد ما يأكد، الدفعة مش محسوبة.'
-                : st === 'canceled'
-                    ? 'رئيس الجمعية راجع الدفعة وما أكدهاش. لو إنت دفعت فعلاً، كلمه أو سجل تاني.'
-                    : 'لسه ما سجلتش دفعك الشهر ده.';
-        var buttons;
-        if (st === 'both') {
-            buttons = '<button type="button" class="jme-primary" disabled>متسجل ✓</button>';
-        } else if (st === 'wait') {
-            buttons = '<button type="button" class="jme-primary" disabled>مستني تأكيد الرئيس</button>' +
-                '<button type="button" class="jme-ghost" data-act="member-undo">تراجع عن تسجيلي</button>';
+    function memberPageView(head, person) {
+        var mk = CIRCLE.months[ui.monthIndex];
+        var s = monthStats(person, mk);
+        var openUnits = s.due + s.canceled;
+        var box;
+        if (openUnits > 0) {
+            box = '<div class="jme-claimbox">' +
+                '<div class="jme-field"><label for="pamount">المبلغ اللي دفعته</label><input id="pamount" inputmode="numeric" value="' + esc(ui.claimAmount === '' ? String(person.installment) : ui.claimAmount) + '"></div>' +
+                '<button type="button" class="jme-primary" data-act="member-claim">دفعت</button>' +
+                '</div>';
         } else {
-            buttons = '<button type="button" class="jme-primary" data-act="member-claim">أنا دفعت</button>';
+            box = '<div class="jme-ok"><span class="jme-ok-ic" aria-hidden="true">✓</span> كل دفعات ' + monthLabel(mk, true) + ' متأكدة.</div>';
         }
-        var compare = '';
-        if (st === 'wait' || st === 'canceled') {
-            compare = '<div class="jme-compare"><div><span>سجلك إنت</span><b>' + (rec.m ? 'سجلت إنك دفعت ' + money(person.installment) : 'لسه') + '</b></div>' +
-                '<div><span>تأكيد الرئيس</span><b>' + (rec.h ? 'أكد إنه استلم ' + money(person.installment) : 'لسه ما أكدش') + '</b></div></div>';
-        }
-        var rows = CIRCLE.months.map(function (item) {
-            var rowRec = state.records[person.id + '|' + item];
-            var rowStatus = statusOf(rowRec);
-            return '<div class="' + (item === month ? 'jme-row4 is-now' : 'jme-row4') + '">' +
-                '<span class="jme-name">' + monthLabel(item, true) + '<i class="jme-yr"> ' + parts(item).y + '</i></span>' +
-                '<span class="jme-dim">' + (rowStatus === 'both' && rowRec && rowRec.h ? String(rowRec.h) : '—') + '</span>' +
-                '<span class="' + (rowStatus === 'both' ? '' : 'jme-dim') + '">' + money(person.installment) + '</span>' +
-                '<span>' + badge(rowStatus) + '</span></div>';
-        }).join('');
         return '<div>' +
             '<div class="jme-topbar"><span class="jme-topbar-t">عضو في ' + esc(head.circle) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
             '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل برئيس الجمعية: ' + esc(head.name) + ' · كود ' + esc(head.id) + '<small>سجلك مربوط بسجله. أي دفعة بتتأكد من الطرفين.</small></div></div>' +
-            '<div class="jme-mcard">' +
-            '<div class="jme-mc-top"><b>' + monthLabel(month) + '</b>' + badge(st) + '</div>' +
-            '<div class="jme-amt"><b>' + money(person.installment) + '</b><span>ج.م · ' + FREQ[person.freq] + '</span></div>' +
-            '<p class="jme-mc-note">' + note + '</p>' +
-            (rec.note ? '<p class="jme-note-line">' + esc(rec.note) + '</p>' : '') +
-            '<div class="jme-actions">' + buttons + '</div>' +
-            compare +
-            '</div>' +
-            '<div class="jme-chips"><span>المبلغ الكلي ' + money(person.total) + ' ج.م</span><span>' + FREQ[person.freq] + '</span></div>' +
-            '<div class="jme-thead jme-thead-4" aria-hidden="true"><span>الشهر</span><span>اليوم</span><span>المبلغ</span><span>الحالة</span></div>' +
-            '<div>' + rows + '</div></div>';
+            '<div class="jme-chips"><span>' + FREQ[person.freq] + '</span><span>' + money(person.installment) + ' ج.م</span><span>القبض النهائي ' + money(person.total) + ' ج.م</span></div>' +
+            monthNav(mk) +
+            monthSummary(person, mk) +
+            '<div class="jme-units">' + unitRows(person, mk, 'member') + '</div>' +
+            box +
+            '</div>';
     }
 
     function render() {
@@ -421,12 +454,12 @@
             else if (!head) html = ui.pickingHead || state.heads.length > 1 ? headPicker() : roleScreen();
             else if (ui.openId) {
                 var open = memberOf(ui.openId);
-                html = open ? detailScreen(head, open) : headScreen(head);
+                html = open ? memberPage(head, open) : headScreen(head);
             } else html = headScreen(head);
         } else {
             if (!person) html = joinScreen();
             else if (!head) html = joinScreen();
-            else html = memberScreen(head, person);
+            else html = memberPageView(head, person);
         }
         app.innerHTML = html;
         bind();
@@ -446,6 +479,10 @@
         on('jcode', join, 'code');
         on('jinst', null, 'installment');
         on('jtotal', null, 'total');
+        var payAmount = document.getElementById('pamount');
+        if (payAmount) {
+            payAmount.addEventListener('input', function () { ui.claimAmount = this.value; });
+        }
         var newName = document.getElementById('newname');
         if (newName) {
             newName.addEventListener('input', function () { ui.draft = this.value; });
@@ -529,8 +566,26 @@
         });
         state.session = { role: 'member', memberId: member.id };
         ui.joinError = '';
+        ui.monthIndex = CIRCLE.months.indexOf(CIRCLE.current);
+        ui.claimAmount = '';
         save();
         render();
+    }
+    function memberClaim() {
+        var s = session();
+        var person = s.memberId ? memberOf(s.memberId) : null;
+        if (!person) return;
+        var mk = CIRCLE.months[ui.monthIndex];
+        var n = unitsOf(person.freq, mk);
+        var amount = Number(String(ui.claimAmount === '' ? person.installment : ui.claimAmount).replace(/[^0-9]/g, ''));
+        if (!amount) return;
+        for (var u = 1; u <= n; u += 1) {
+            var st = statusOf(unitRec(person.id, mk, u));
+            if (st === 'none' || st === 'canceled') {
+                patchUnit(person.id, mk, u, { m: todayDay(), amount: amount, h: undefined, canceled: false });
+                return;
+            }
+        }
     }
     function reset() {
         if (!confirm('ترجع البيانات الأصلية وتضيع أي تغيير عملته؟')) return;
@@ -566,17 +621,18 @@
         else if (act === 'drop-name') { ui.createNames = ui.createNames.filter(function (_, i) { return String(i) !== id; }); render(); }
         else if (act === 'add-create-name') addCreateName();
         else if (act === 'create-circle') createCircle();
-        else if (act === 'open') { ui.openId = id; render(); }
+        else if (act === 'open') { ui.openId = id; ui.monthIndex = CIRCLE.months.indexOf(CIRCLE.current); render(); }
         else if (act === 'close-detail') { ui.openId = null; render(); }
-        else if (act === 'confirm') patch(id, { h: todayDay(), canceled: false, note: undefined });
-        else if (act === 'cancel-claim') patch(id, { h: undefined, canceled: true, note: 'الرئيس لغى الدفع يوم ' + todayLabel() });
-        else if (act === 'undo') patch(id, { h: undefined, canceled: false, note: undefined });
+        else if (act === 'month-prev') { ui.monthIndex = Math.max(0, ui.monthIndex - 1); render(); }
+        else if (act === 'month-next') { ui.monthIndex = Math.min(CIRCLE.months.length - 1, ui.monthIndex + 1); render(); }
+        else if (act === 'confirm') patchUnit(id, CIRCLE.months[ui.monthIndex], Number(el.getAttribute('data-unit')), { h: todayDay(), canceled: false });
+        else if (act === 'cancel-claim') patchUnit(id, CIRCLE.months[ui.monthIndex], Number(el.getAttribute('data-unit')), { h: undefined, canceled: true });
+        else if (act === 'undo') patchUnit(id, CIRCLE.months[ui.monthIndex], Number(el.getAttribute('data-unit')), { h: undefined, canceled: false });
         else if (act === 'leave') leave();
         else if (act === 'freq') { ui.join.freq = id; render(); }
         else if (act === 'join') join();
         else if (act === 'add-name') addName();
-        else if (act === 'member-claim') patch(s.memberId, { m: todayDay(), canceled: false, note: undefined });
-        else if (act === 'member-undo') patch(s.memberId, { m: undefined, canceled: false });
+        else if (act === 'member-claim') memberClaim();
         else if (act === 'copy-head') { var hh = headOf(s.headId); if (hh) copyText(hh.id, 'كود رئيس الجمعية'); }
         else if (act === 'copy-member') { var mm = memberOf(id); if (mm) copyText(mm.code, 'كود العضو'); }
         else if (act === 'new-code') {
