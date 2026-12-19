@@ -143,6 +143,11 @@
     function expected(headId) {
         return membersOf(headId).reduce(function (sum, m) { return sum + Number(m.installment || 0); }, 0);
     }
+    function expectedMonthly(headId) {
+        return membersOf(headId).reduce(function (sum, m) {
+            return m.freq === 'monthly' ? sum + Number(m.installment || 0) : sum;
+        }, 0);
+    }
     function patch(id, change) {
         var key = id + '|' + month;
         var current = state.records[key] || {};
@@ -263,10 +268,10 @@
             '<a class="jme-share" href="' + shareLink('أنا ' + head.name + '، رئيس ' + head.circle + '. كود رئيس الجمعية: ' + head.id) + '" target="_blank" rel="noreferrer">شارك على واتساب</a></div>' +
             '<div class="jme-code-sub"><span class="jme-link">' + linkIcon() + ' ' + linked + ' من ' + list.length + ' سجلوا بالكود</span></div>' +
             '</div>' +
-            '<div class="jme-chips"><span>' + list.length + ' عضو</span><span>المتوقع ' + money(expected(head.id)) + ' ج.م</span><span>الشهر ' + monthNo + ' من ' + CIRCLE.months.length + '</span></div>' +
+            '<div class="jme-chips"><span>' + list.length + ' عضو</span><span>' + linked + ' سجلوا بالكود</span><span>الشهر ' + monthNo + ' من ' + CIRCLE.months.length + '</span></div>' +
             '<div class="jme-monthbar"><div class="jme-mb-top"><span>الشهر الحالي</span><b>' + monthLabel(month) + '</b></div>' +
             '<div class="jme-stats"><div><b>' + c.paid + '</b><span>اتدفع</span></div><div><b>' + c.wait + '</b><span>مستني التأكيد</span></div><div><b>' + c.due + '</b><span>لسه</span></div>' +
-            '<div class="jme-stat-tot"><b>' + money(expected(head.id)) + ' ج.م</b><span>المتوقع الشهر ده</span></div></div></div>' +
+            '<div class="jme-stat-tot"><b>' + money(expectedMonthly(head.id)) + ' ج.م</b><span>المتوقع من الشهرانيين</span></div></div></div>' +
             '<div class="jme-add"><input id="newname" type="text" aria-label="اسم العضو الجديد" value="' + esc(ui.draft) + '"><button type="button" class="jme-btn-solid" data-act="add-name">أضف اسم</button></div>' +
             '<div class="jme-thead" aria-hidden="true"><span>الاسم</span><span>المدة</span><span>الدفع</span><span>القبض النهائي</span><span>الحالة</span></div>' +
             '<div>' + rows + '</div>' +
