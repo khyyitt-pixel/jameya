@@ -311,7 +311,7 @@ body { background: var(--ds-page); }
 
 @media (max-width: 379px) {
     .jme-c-month, .jme-c-month-h { display: none; }
-    .jme-thead, .jme-row { grid-template-columns: minmax(0, 1fr) 24px 52px 62px; }
+    .jme-thead, .jme-row { grid-template-columns: minmax(0, 1fr) 34px 48px 56px 50px; column-gap: 4px; }
     .jme-thead-4, .jme-row4 { grid-template-columns: minmax(0, 1fr) 28px 56px 62px; }
     .jme-yr { display: none; }
     .jme-amt b { font-size: 26px; }
@@ -442,7 +442,7 @@ body { background: var(--ds-page); }
 .jme-msg-a .jme-primary, .jme-msg-a .jme-ghost { min-height: 40px; font-size: 12px; padding-inline: 8px; }
 
 /* per-member codes, head ids, join form */
-.jme-thead, .jme-row { grid-template-columns: minmax(0, 1fr) 92px 26px 70px; }
+.jme-thead, .jme-row { grid-template-columns: minmax(0, 1fr) 40px 56px 66px 58px; column-gap: 5px; }
 .jme-code-title { font-size: 13px; font-weight: 600; color: var(--ds-ink); margin-bottom: 3px; }
 .jme-code-lb2 { margin-top: 2px; }
 .jme-codecard-sm { padding: 12px; }
@@ -451,7 +451,7 @@ body { background: var(--ds-page); }
 .jme-sub { display: block; font-style: normal; font-size: 10.5px; color: var(--ds-ink-3); margin-top: 1px; }
 .jme-codechip { font-size: 11px; font-weight: 700; color: var(--ds-ink-2); background: var(--ds-muted); border: 1px solid var(--ds-hairline); border-radius: 6px; padding: 2px 7px; }
 .jme-seg { display: flex; gap: 6px; }
-.jme-seg-b { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--ds-border); background: #fff; border-radius: 10px; font: inherit; font-size: 12px; color: var(--ds-ink-2); cursor: pointer; }
+.jme-seg-b { flex: 1; min-width: 0; min-height: 44px; padding-inline: 2px; border: 1px solid var(--ds-border); background: #fff; border-radius: 10px; font: inherit; font-size: 12px; color: var(--ds-ink-2); cursor: pointer; }
 .jme-seg-b.is-on { background: var(--ds-ink); border-color: var(--ds-ink); color: #fff; font-weight: 600; }
 .jme-row2 { display: flex; gap: 10px; }
 .jme-row2 .jme-field { flex: 1; min-width: 0; }

@@ -1,4 +1,4 @@
-var CACHE = 'jameya-v3';
+var CACHE = 'jameya-v4';
 var SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (event) {

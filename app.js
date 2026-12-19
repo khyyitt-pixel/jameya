@@ -7,8 +7,10 @@
         current: '2026-12',
         months: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05']
     };
-    var FREQ = { daily: 'دفع يومي', weekly: 'دفع أسبوعي', monthly: 'دفع شهري' };
-    var FREQ_SHORT = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري' };
+    var FREQ = { daily: 'دفع يومي', weekly: 'دفع أسبوعي', monthly: 'دفع شهري', yearly: 'دفع سنوي' };
+    var FREQ_SHORT = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري', yearly: 'سنوي' };
+    var FREQ_ONE = { daily: 'يوم', weekly: 'أسبوع', monthly: 'شهر', yearly: 'سنة' };
+    var FREQ_LABEL = { daily: 'يوم', weekly: 'أسبوع', monthly: 'شهر', yearly: 'سنة' };
     var PAID = { bg: 'rgba(115,168,154,.18)', fg: '#2f6b5c', line: 'rgba(115,168,154,.45)' };
     var WAIT = { bg: 'rgba(216,183,106,.26)', fg: '#6f5314', line: 'rgba(216,183,106,.6)' };
     var DUE = { bg: '#f6f2ef', fg: 'rgba(77,53,51,.55)', line: 'rgba(77,53,51,.12)' };
@@ -33,6 +35,11 @@
     }
     function linkIcon() {
         return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9.6 14.4l4.8-4.8"/><path d="M7.2 12.4l-1.6 1.6a3.4 3.4 0 0 0 4.8 4.8l1.6-1.6"/><path d="M16.8 11.6l1.6-1.6a3.4 3.4 0 0 0-4.8-4.8l-1.6 1.6"/></svg>';
+    }
+    function badgeShort(status) {
+        var s = status === 'both' ? PAID : status === 'wait' ? WAIT : status === 'canceled' ? CAN : DUE;
+        var text = status === 'both' ? 'اتدفع' : status === 'wait' ? 'مستني' : status === 'canceled' ? 'ملغي' : 'لسه';
+        return '<i class="jme-badge" style="background:' + s.bg + ';color:' + s.fg + ';border-color:' + s.line + '">' + text + '</i>';
     }
     function badge(status) {
         var s = status === 'both' ? PAID : status === 'wait' ? WAIT : status === 'canceled' ? CAN : DUE;
@@ -82,7 +89,7 @@
     var ui = {
         openId: null, creating: false, pickingHead: false, draft: '', createDraft: '',
         createName: 'جمعية الشلة', createHead: '', createNames: SEED_NAMES.slice(),
-        join: { name: '', code: '', freq: 'monthly', installment: '', total: '' },
+        join: { name: '', code: '', freq: '', installment: '', total: '' },
         joinError: '', flash: ''
     };
 
@@ -198,10 +205,10 @@
         return '<div>' +
             '<button type="button" class="jme-back" data-act="back-role"><span aria-hidden="true">›</span> رجوع</button>' +
             '<div class="jme-field"><label for="cname">اسم الجمعية</label><input id="cname" value="' + esc(ui.createName) + '"></div>' +
-            '<div class="jme-field"><label for="chead">اسمك إنت (رئيس الجمعية)</label><input id="chead" placeholder="اكتب اسمك" value="' + esc(ui.createHead) + '"></div>' +
+            '<div class="jme-field"><label for="chead">اسمك إنت (رئيس الجمعية)</label><input id="chead" value="' + esc(ui.createHead) + '"></div>' +
             '<div class="jme-sec"><span>الأسماء اللي هتبدأ بيها</span><span class="jme-sec-n">' + ui.createNames.length + '</span></div>' +
             '<div class="jme-namelist">' + rows + '</div>' +
-            '<div class="jme-add"><input id="cdraft" type="text" placeholder="أضف اسم" aria-label="أضف اسم" value="' + esc(ui.createDraft) + '"><button type="button" class="jme-btn-solid" data-act="add-create-name">أضف اسم</button></div>' +
+            '<div class="jme-add"><input id="cdraft" type="text" aria-label="أضف اسم" value="' + esc(ui.createDraft) + '"><button type="button" class="jme-btn-solid" data-act="add-create-name">أضف اسم</button></div>' +
             '<button type="button" class="jme-primary" data-act="create-circle">اعمل الجمعية وطلع الأكواد</button>' +
             '<p class="jme-fine">كل عضو هيطلعله كود لوحده، وإنت اللي تبعتهوله.</p>' +
             '</div>';
@@ -233,9 +240,10 @@
                 '<span class="jme-nm"><span class="jme-name">' + esc(member.name) + '</span>' +
                 (member.joined ? '<span class="jme-link">' + linkIcon() + ' متوصل</span>' : '<span class="jme-nolink">لسه ما سجلش</span>') +
                 '</span>' +
-                '<span class="jme-dim jme-c-month">' + FREQ_SHORT[member.freq] + ' · ' + money(member.installment) + '</span>' +
-                '<span class="jme-dim">' + (st === 'both' && rec && rec.h ? String(rec.h) : '—') + '</span>' +
-                '<span>' + badge(st) + '</span>' +
+                '<span class="jme-dim">' + FREQ_LABEL[member.freq] + '</span>' +
+                '<span>' + money(member.installment) + '</span>' +
+                '<span class="jme-dim">' + money(member.total) + '</span>' +
+                '<span>' + badgeShort(st) + '</span>' +
                 '</button>';
         }).join('');
         var waiting = claims(head.id).length;
@@ -259,8 +267,8 @@
             '<div class="jme-monthbar"><div class="jme-mb-top"><span>الشهر الحالي</span><b>' + monthLabel(month) + '</b></div>' +
             '<div class="jme-stats"><div><b>' + c.paid + '</b><span>اتدفع</span></div><div><b>' + c.wait + '</b><span>مستني التأكيد</span></div><div><b>' + c.due + '</b><span>لسه</span></div>' +
             '<div class="jme-stat-tot"><b>' + money(expected(head.id)) + ' ج.م</b><span>المتوقع الشهر ده</span></div></div></div>' +
-            '<div class="jme-add"><input id="newname" type="text" placeholder="اسم العضو الجديد" aria-label="اسم العضو الجديد" value="' + esc(ui.draft) + '"><button type="button" class="jme-btn-solid" data-act="add-name">أضف اسم</button></div>' +
-            '<div class="jme-thead" aria-hidden="true"><span>الاسم</span><span class="jme-c-month-h">الدفع</span><span>اليوم</span><span>الحالة</span></div>' +
+            '<div class="jme-add"><input id="newname" type="text" aria-label="اسم العضو الجديد" value="' + esc(ui.draft) + '"><button type="button" class="jme-btn-solid" data-act="add-name">أضف اسم</button></div>' +
+            '<div class="jme-thead" aria-hidden="true"><span>الاسم</span><span>المدة</span><span>الدفع</span><span>القبض النهائي</span><span>الحالة</span></div>' +
             '<div>' + rows + '</div>' +
             '<p class="jme-hint">' + hint + '</p>' +
             '<button type="button" class="jme-ghost jme-newcircle" data-act="new-circle">اعمل جمعية جديدة</button>' +
@@ -324,8 +332,8 @@
     }
 
     function freqButtons() {
-        return '<div class="jme-seg">' + ['daily', 'weekly', 'monthly'].map(function (key) {
-            return '<button type="button" class="jme-seg-b' + (ui.join.freq === key ? ' is-on' : '') + '" data-act="freq" data-id="' + key + '">' + FREQ[key] + '</button>';
+        return '<div class="jme-seg">' + ['daily', 'weekly', 'monthly', 'yearly'].map(function (key) {
+            return '<button type="button" class="jme-seg-b' + (ui.join.freq === key ? ' is-on' : '') + '" data-act="freq" data-id="' + key + '">' + FREQ_ONE[key] + '</button>';
         }).join('') + '</div>';
     }
 
@@ -334,12 +342,12 @@
             '<button type="button" class="jme-back" data-act="leave"><span aria-hidden="true">›</span> رجوع</button>' +
             '<p class="jme-role-lead">ادخل جمعيتك</p>' +
             '<p class="jme-fine jme-fine-top">الكود بيجي من رئيس الجمعية على واتساب. اكتبه مع اسمك، وهتخش جمعيته على طول.</p>' +
-            '<div class="jme-field"><label for="jname">الاسم</label><input id="jname" placeholder="اسمك" value="' + esc(ui.join.name) + '"></div>' +
-            '<div class="jme-field"><label for="jcode">الكود</label><input id="jcode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="0000" value="' + esc(ui.join.code) + '"></div>' +
+            '<div class="jme-field"><label for="jname">الاسم</label><input id="jname" value="' + esc(ui.join.name) + '"></div>' +
+            '<div class="jme-field"><label for="jcode">الكود</label><input id="jcode" inputmode="numeric" maxlength="6" dir="ltr" value="' + esc(ui.join.code) + '"></div>' +
             '<div class="jme-field"><label>الدفع</label>' + freqButtons() + '</div>' +
             '<div class="jme-row2">' +
-            '<div class="jme-field"><label for="jinst">المبلغ</label><input id="jinst" inputmode="numeric" placeholder="1,000" value="' + esc(ui.join.installment) + '"></div>' +
-            '<div class="jme-field"><label for="jtotal">المبلغ الكلي</label><input id="jtotal" inputmode="numeric" placeholder="12,000" value="' + esc(ui.join.total) + '"></div>' +
+            '<div class="jme-field"><label for="jinst">المبلغ</label><input id="jinst" inputmode="numeric" value="' + esc(ui.join.installment) + '"></div>' +
+            '<div class="jme-field"><label for="jtotal">المبلغ الكلي</label><input id="jtotal" inputmode="numeric" value="' + esc(ui.join.total) + '"></div>' +
             '</div>' +
             (ui.joinError ? '<p class="jme-error">' + esc(ui.joinError) + '</p>' : '') +
             '<button type="button" class="jme-primary" data-act="join">ادخل الجمعية</button>' +
@@ -505,6 +513,7 @@
         if (!code) { ui.joinError = 'اكتب الكود اللي وصلك من رئيس الجمعية.'; render(); return; }
         var member = byCode(code);
         if (!member) { ui.joinError = 'الكود مش صح. راجع الكود اللي وصلك من رئيس الجمعية.'; render(); return; }
+        if (!ui.join.freq) { ui.joinError = 'اختار الدفع: يوم، أسبوع، شهر، ولا سنة.'; render(); return; }
         if (!installment) { ui.joinError = 'اكتب المبلغ اللي بتدفعه.'; render(); return; }
         state.members = state.members.map(function (m) {
             if (m.id !== member.id) return m;
