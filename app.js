@@ -1,27 +1,27 @@
 (function () {
     'use strict';
 
-    var KEY = 'jameya.v3';
+    var KEY = 'jameya.v4';
     var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
     var CIRCLE = {
-        amount: 1000,
         current: '2026-12',
         months: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05']
     };
-    var NAMES = ['أحمد سمير', 'محمود عبد العال', 'مصطفى الشريف', 'هشام فتحي', 'كريم صبري', 'عمرو حسن', 'سيد إبراهيم', 'طارق منير', 'ياسر عبد الله', 'وليد رمضان', 'شريف عادل', 'محمد الجندي'];
+    var FREQ = { daily: 'دفع يومي', weekly: 'دفع أسبوعي', monthly: 'دفع شهري' };
+    var FREQ_SHORT = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري' };
     var PAID = { bg: 'rgba(115,168,154,.18)', fg: '#2f6b5c', line: 'rgba(115,168,154,.45)' };
     var WAIT = { bg: 'rgba(216,183,106,.26)', fg: '#6f5314', line: 'rgba(216,183,106,.6)' };
     var DUE = { bg: '#f6f2ef', fg: 'rgba(77,53,51,.55)', line: 'rgba(77,53,51,.12)' };
     var CAN = { bg: 'rgba(163,39,31,.08)', fg: '#8a4a44', line: 'rgba(163,39,31,.22)' };
 
-    function esc(value) {
-        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
     }
     function parts(key) { var p = key.split('-'); return { y: Number(p[0]), m: Number(p[1]) }; }
     function monthLabel(key, short) { var p = parts(key); return short ? MONTHS[p.m - 1] : MONTHS[p.m - 1] + ' ' + p.y; }
-    function money(n) { return Number(n).toLocaleString('en-US'); }
+    function money(n) { return Number(n || 0).toLocaleString('en-US'); }
     function todayDay() { return new Date().getDate(); }
     function todayLabel() { var now = new Date(); return now.getDate() + ' ' + MONTHS[now.getMonth()]; }
     function statusOf(rec) {
@@ -31,7 +31,6 @@
         if (rec.m) return 'wait';
         return 'none';
     }
-    function newCode() { return String(1000 + Math.floor(Math.random() * 9000)); }
     function linkIcon() {
         return '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9.6 14.4l4.8-4.8"/><path d="M7.2 12.4l-1.6 1.6a3.4 3.4 0 0 0 4.8 4.8l1.6-1.6"/><path d="M16.8 11.6l1.6-1.6a3.4 3.4 0 0 0-4.8-4.8l-1.6 1.6"/></svg>';
     }
@@ -41,40 +40,58 @@
         return '<i class="jme-badge" style="background:' + s.bg + ';color:' + s.fg + ';border-color:' + s.line + '">' + text + '</i>';
     }
 
+    var SEED_NAMES = ['أحمد سمير', 'محمود عبد العال', 'مصطفى الشريف', 'هشام فتحي', 'كريم صبري', 'عمرو حسن', 'سيد إبراهيم', 'طارق منير', 'ياسر عبد الله', 'وليد رمضان', 'شريف عادل', 'محمد الجندي'];
+    var SEED_CODES = ['4101', '4102', '4103', '4104', '4105', '4106', '4107', '4108', '4109', '4110', '4111', '4112'];
+    var SEED_JOINED = [false, true, true, true, false, true, true, false, true, false, false, false];
+    var SEED2_NAMES = ['حسن العدل', 'إبراهيم سعد', 'عاطف رشدي'];
+    var SEED2_CODES = ['5201', '5202', '5203'];
+
     function seed() {
-        var members = NAMES.map(function (name, i) {
-            return { id: 'm' + (i + 1), name: name, joined: ['m2', 'm3', 'm4', 'm6', 'm7', 'm9'].indexOf('m' + (i + 1)) > -1 };
-        });
+        var heads = [
+            { id: '4172', name: 'سامي عبد الحميد', circle: 'جمعية الشلة' },
+            { id: '5093', name: 'محمد إبراهيم', circle: 'جمعية الحارة' }
+        ];
+        var members = SEED_NAMES.map(function (name, i) {
+            return {
+                id: 'm' + (i + 1), headId: '4172', name: name, code: SEED_CODES[i],
+                freq: i === 1 ? 'weekly' : i === 4 ? 'daily' : 'monthly',
+                installment: i === 1 ? 250 : i === 4 ? 40 : 1000,
+                total: 12000, joined: SEED_JOINED[i]
+            };
+        }).concat(SEED2_NAMES.map(function (name, i) {
+            return { id: 'n' + (i + 1), headId: '5093', name: name, code: SEED2_CODES[i], freq: 'monthly', installment: 500, total: 6000, joined: i === 0 };
+        }));
         var records = {};
         var currentIndex = CIRCLE.months.indexOf(CIRCLE.current);
-        CIRCLE.months.slice(0, currentIndex).forEach(function (month, mi) {
-            members.forEach(function (member, i) {
-                var day = ((i + mi) % 5) + 2;
+        var past = CIRCLE.months.slice(0, currentIndex);
+        members.forEach(function (member, mi) {
+            past.forEach(function (month, pi) {
+                if (member.headId !== '4172') return;
+                var day = ((mi + pi) % 5) + 2;
                 records[member.id + '|' + month] = { m: day, h: day };
             });
         });
         ['m2', 'm4', 'm6', 'm7', 'm9', 'm11', 'm12'].forEach(function (id, i) {
-            var day = 5 + i;
-            records[id + '|' + CIRCLE.current] = { m: day, h: day };
+            records[id + '|' + CIRCLE.current] = { m: 5 + i, h: 5 + i };
         });
         records['m3|' + CIRCLE.current] = { m: 4 };
-        return {
-            circle: { name: 'جمعية الشلة', head: 'سامي عبد الحميد', code: '7284' },
-            members: members,
-            records: records,
-            session: { role: null }
-        };
+        return { heads: heads, members: members, records: records, session: { role: null } };
     }
 
     var state = load();
-    var ui = { openId: null, creating: false, picking: false, draft: '', code: '', codeError: '', createName: 'جمعية الشلة', createHead: 'سامي عبد الحميد', createNames: NAMES.slice(), createDraft: '', note: '' };
+    var ui = {
+        openId: null, creating: false, pickingHead: false, draft: '', createDraft: '',
+        createName: 'جمعية الشلة', createHead: '', createNames: SEED_NAMES.slice(),
+        join: { name: '', code: '', freq: 'monthly', installment: '', total: '' },
+        joinError: '', flash: ''
+    };
 
     function load() {
         try {
             var raw = localStorage.getItem(KEY);
             if (raw) {
                 var parsed = JSON.parse(raw);
-                if (parsed && parsed.circle !== undefined && Array.isArray(parsed.members)) return parsed;
+                if (parsed && Array.isArray(parsed.heads) && Array.isArray(parsed.members)) return parsed;
             }
         } catch (e) { /* storage unavailable: keep it in memory */ }
         return seed();
@@ -92,18 +109,20 @@
         if (el) el.textContent = text;
     }
 
-    var session = function () { return state.session || { role: null }; };
     var month = CIRCLE.current;
     var monthNo = CIRCLE.months.indexOf(month) + 1;
-    function recOf(id) { return state.records[id + '|' + month]; }
-    function me() {
-        var s = session();
-        if (!s.meId) return null;
-        return state.members.filter(function (m) { return m.id === s.meId; })[0] || null;
+    function session() { return state.session || { role: null }; }
+    function headOf(id) { return state.heads.filter(function (h) { return h.id === id; })[0] || null; }
+    function memberOf(id) { return state.members.filter(function (m) { return m.id === id; })[0] || null; }
+    function byCode(code) {
+        var clean = String(code || '').trim();
+        return state.members.filter(function (m) { return m.code === clean; })[0] || null;
     }
-    function counts() {
+    function membersOf(headId) { return state.members.filter(function (m) { return m.headId === headId; }); }
+    function recOf(id) { return state.records[id + '|' + month]; }
+    function counts(headId) {
         var out = { paid: 0, wait: 0, due: 0 };
-        state.members.forEach(function (member) {
+        membersOf(headId).forEach(function (member) {
             var st = statusOf(recOf(member.id));
             if (st === 'both') out.paid += 1;
             else if (st === 'wait') out.wait += 1;
@@ -111,8 +130,11 @@
         });
         return out;
     }
-    function claims() {
-        return state.members.filter(function (member) { return statusOf(recOf(member.id)) === 'wait'; });
+    function claims(headId) {
+        return membersOf(headId).filter(function (member) { return statusOf(recOf(member.id)) === 'wait'; });
+    }
+    function expected(headId) {
+        return membersOf(headId).reduce(function (sum, m) { return sum + Number(m.installment || 0); }, 0);
     }
     function patch(id, change) {
         var key = id + '|' + month;
@@ -127,23 +149,46 @@
         save();
         render();
     }
-    function commit(next) {
-        Object.keys(next).forEach(function (k) { state[k] = next[k]; });
-        save();
-        render();
+    function newDigits(taken, tries) {
+        var n;
+        var guard = 0;
+        do {
+            n = String(1000 + Math.floor(Math.random() * 9000));
+            guard += 1;
+        } while (taken.indexOf(n) > -1 && guard < 500);
+        return n;
+    }
+    function newHeadId() {
+        return newDigits(state.heads.map(function (h) { return h.id; }));
+    }
+    function newMemberCode() {
+        return newDigits(state.members.map(function (m) { return m.code; }));
+    }
+    function shareLink(text) {
+        return 'https://wa.me/?text=' + encodeURIComponent(text);
     }
 
     function roleScreen() {
         var html = '<div class="jme-role">' +
             '<p class="jme-role-lead">إنت مين في الجمعية؟</p>' +
-            '<button type="button" class="jme-rolecard" data-act="role-head"><span class="jme-rolecard-t">أنا رئيس الجمعية</span><span class="jme-rolecard-d">بتعمل الجمعية، بتضيف الأسماء، وبتأكد إن الفلوس وصلت</span></button>' +
-            '<button type="button" class="jme-rolecard" data-act="role-member"><span class="jme-rolecard-t">أنا عضو</span><span class="jme-rolecard-d">بتخش بكود الدعوة، وبتشوف سجلك إنت وبس</span></button>' +
-            '<p class="jme-fine">مفيش باسورد ولا إيميل. الجمعية دي بتتحفظ على الجهاز ده.</p>';
-        if (state.circle) {
-            html += '<p class="jme-fine">فيه جمعية على الجهاز: <b>' + esc(state.circle.name) + '</b> · كود الدعوة <b dir="ltr">' + esc(state.circle.code) + '</b></p>' +
-                '<button type="button" class="jme-ghost jme-newcircle" data-act="new-circle">اعمل جمعية جديدة</button>';
-        }
-        return html + '</div>';
+            '<button type="button" class="jme-rolecard" data-act="role-head"><span class="jme-rolecard-t">أنا رئيس الجمعية</span><span class="jme-rolecard-d">بتعمل الجمعية، بتطلع كود لكل عضو، وبتأكد إن الفلوس وصلت</span></button>' +
+            '<button type="button" class="jme-rolecard" data-act="role-member"><span class="jme-rolecard-t">أنا عضو</span><span class="jme-rolecard-d">بتدخل باسمك والكود اللي وصلك، وبتشوف سجلك إنت وبس</span></button>' +
+            '<p class="jme-fine">مفيش باسورد ولا إيميل. البيانات بتتحفظ على الجهاز ده.</p>' +
+            '<button type="button" class="jme-ghost jme-newcircle" data-act="new-circle">اعمل جمعية جديدة</button>' +
+            '</div>';
+        return html;
+    }
+
+    function headPicker() {
+        var rows = state.heads.map(function (h) {
+            return '<button type="button" class="jme-pick" data-act="enter-head" data-id="' + esc(h.id) + '">' +
+                '<span>' + esc(h.circle) + '<i class="jme-sub">' + esc(h.name) + '</i></span>' +
+                '<span class="jme-codechip" dir="ltr">' + esc(h.id) + '</span></button>';
+        }).join('');
+        return '<div><button type="button" class="jme-back" data-act="back-role"><span aria-hidden="true">›</span> رجوع</button>' +
+            '<p class="jme-role-lead">الجمايع اللي على الجهاز</p>' +
+            '<p class="jme-fine jme-fine-top">كل رئيس جمعية ليه كود خاص بيه. اختار جمعيتك.</p>' +
+            '<div class="jme-namelist">' + rows + '</div></div>';
     }
 
     function createScreen() {
@@ -153,20 +198,21 @@
         return '<div>' +
             '<button type="button" class="jme-back" data-act="back-role"><span aria-hidden="true">›</span> رجوع</button>' +
             '<div class="jme-field"><label for="cname">اسم الجمعية</label><input id="cname" value="' + esc(ui.createName) + '"></div>' +
-            '<div class="jme-field"><label for="chead">اسمك إنت (رئيس الجمعية)</label><input id="chead" value="' + esc(ui.createHead) + '"></div>' +
+            '<div class="jme-field"><label for="chead">اسمك إنت (رئيس الجمعية)</label><input id="chead" placeholder="اكتب اسمك" value="' + esc(ui.createHead) + '"></div>' +
             '<div class="jme-sec"><span>الأسماء اللي هتبدأ بيها</span><span class="jme-sec-n">' + ui.createNames.length + '</span></div>' +
             '<div class="jme-namelist">' + rows + '</div>' +
             '<div class="jme-add"><input id="cdraft" type="text" placeholder="أضف اسم" aria-label="أضف اسم" value="' + esc(ui.createDraft) + '"><button type="button" class="jme-btn-solid" data-act="add-create-name">أضف اسم</button></div>' +
-            '<button type="button" class="jme-primary" data-act="create-circle">اعمل الجمعية وطلع الكود</button>' +
+            '<button type="button" class="jme-primary" data-act="create-circle">اعمل الجمعية وطلع الأكواد</button>' +
+            '<p class="jme-fine">كل عضو هيطلعله كود لوحده، وإنت اللي تبعتهوله.</p>' +
             '</div>';
     }
 
-    function messagesBlock() {
-        var list = claims();
+    function messagesBlock(headId) {
+        var list = claims(headId);
         if (!list.length) return '';
         var items = list.map(function (claim) {
             return '<div class="jme-msg">' +
-                '<div class="jme-msg-t">' + esc(claim.name) + ' سجل إنه دفع ' + money(CIRCLE.amount) + ' ج.م — ' + monthLabel(month) + '</div>' +
+                '<div class="jme-msg-t">' + esc(claim.name) + ' سجل إنه دفع ' + money(claim.installment) + ' ج.م — ' + monthLabel(month) + '</div>' +
                 '<div class="jme-msg-d">راجع بنفسك: وصلوا منه ولا لأ. لحد ما تأكد، مش محسوبين على حد.</div>' +
                 '<div class="jme-msg-a">' +
                 '<button type="button" class="jme-primary jme-sm" data-act="confirm" data-id="' + claim.id + '">أكد إن الفلوس وصلت</button>' +
@@ -176,67 +222,75 @@
         return '<div class="jme-msgs"><div class="jme-msgs-h"><span>رسايل</span><span class="jme-msgs-n">' + list.length + '</span></div>' + items + '</div>';
     }
 
-    function headScreen() {
-        var c = counts();
-        var linked = state.members.filter(function (m) { return m.joined; }).length;
-        var shareText = encodeURIComponent('كود دعوة ' + state.circle.name + ': ' + state.circle.code + '\nادخل التطبيق واختار «أنا عضو» واكتب الكود.');
-        var rows = state.members.map(function (member) {
+    function headScreen(head) {
+        var list = membersOf(head.id);
+        var c = counts(head.id);
+        var linked = list.filter(function (m) { return m.joined; }).length;
+        var rows = list.map(function (member) {
             var rec = recOf(member.id);
             var st = statusOf(rec);
             return '<button type="button" class="jme-row" data-act="open" data-id="' + member.id + '">' +
                 '<span class="jme-nm"><span class="jme-name">' + esc(member.name) + '</span>' +
-                (member.joined ? '<span class="jme-link">' + linkIcon() + ' متوصل</span>' : '<span class="jme-nolink">لسه ما خشش بالكود</span>') +
+                (member.joined ? '<span class="jme-link">' + linkIcon() + ' متوصل</span>' : '<span class="jme-nolink">لسه ما سجلش</span>') +
                 '</span>' +
-                '<span class="jme-dim jme-c-month">' + monthLabel(month, true) + '</span>' +
+                '<span class="jme-dim jme-c-month">' + FREQ_SHORT[member.freq] + ' · ' + money(member.installment) + '</span>' +
                 '<span class="jme-dim">' + (st === 'both' && rec && rec.h ? String(rec.h) : '—') + '</span>' +
-                '<span class="' + (st === 'both' ? '' : 'jme-dim') + '">' + (st === 'both' ? money(CIRCLE.amount) : '—') + '</span>' +
                 '<span>' + badge(st) + '</span>' +
                 '</button>';
         }).join('');
-        var hint = claims().length === 0
+        var waiting = claims(head.id).length;
+        var hint = waiting === 0
             ? 'مفيش رسايل مستنية. اضغط على أي اسم تشوف سجله وتأكد الدفع.'
-            : claims().length === 1
+            : waiting === 1
                 ? 'عضو واحد مستني تأكيدك — الرسالة فوق.'
-                : claims().length + ' أعضاء مستنيين تأكيدك — الرسايل فوق.';
+                : waiting + ' أعضاء مستنيين تأكيدك — الرسايل فوق.';
         return '<div>' +
-            '<div class="jme-topbar"><span class="jme-topbar-t">رئيس الجمعية: ' + esc(state.circle.head) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
-            messagesBlock() +
+            '<div class="jme-topbar"><span class="jme-topbar-t">رئيس الجمعية: ' + esc(head.name) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
+            messagesBlock(head.id) +
             '<div class="jme-codecard">' +
-            '<div class="jme-code-lb">كود الدعوة</div>' +
-            '<div class="jme-code" dir="ltr">' + esc(state.circle.code) + '</div>' +
-            '<div class="jme-code-actions"><button type="button" class="jme-share" data-act="copy">انسخ الكود</button>' +
-            '<a class="jme-share" href="https://wa.me/?text=' + shareText + '" target="_blank" rel="noreferrer">شارك على واتساب</a></div>' +
-            '<div class="jme-code-sub"><span class="jme-link">' + linkIcon() + ' ' + linked + ' من ' + state.members.length + ' خشوا بالكود</span></div>' +
+            '<div class="jme-code-lb jme-code-title">' + esc(head.circle) + '</div>' +
+            '<div class="jme-code-lb">كود رئيس الجمعية</div>' +
+            '<div class="jme-code" dir="ltr">' + esc(head.id) + '</div>' +
+            '<div class="jme-code-actions"><button type="button" class="jme-share" data-act="copy-head">انسخ الكود</button>' +
+            '<a class="jme-share" href="' + shareLink('أنا ' + head.name + '، رئيس ' + head.circle + '. كود رئيس الجمعية: ' + head.id) + '" target="_blank" rel="noreferrer">شارك على واتساب</a></div>' +
+            '<div class="jme-code-sub"><span class="jme-link">' + linkIcon() + ' ' + linked + ' من ' + list.length + ' سجلوا بالكود</span></div>' +
             '</div>' +
-            '<div class="jme-chips"><span>' + state.members.length + ' عضو</span><span>القسط ' + money(CIRCLE.amount) + ' ج.م</span><span>الشهر ' + monthNo + ' من ' + CIRCLE.months.length + '</span></div>' +
+            '<div class="jme-chips"><span>' + list.length + ' عضو</span><span>المتوقع ' + money(expected(head.id)) + ' ج.م</span><span>الشهر ' + monthNo + ' من ' + CIRCLE.months.length + '</span></div>' +
             '<div class="jme-monthbar"><div class="jme-mb-top"><span>الشهر الحالي</span><b>' + monthLabel(month) + '</b></div>' +
             '<div class="jme-stats"><div><b>' + c.paid + '</b><span>اتدفع</span></div><div><b>' + c.wait + '</b><span>مستني التأكيد</span></div><div><b>' + c.due + '</b><span>لسه</span></div>' +
-            '<div class="jme-stat-tot"><b>' + money(CIRCLE.amount * state.members.length) + ' ج.م</b><span>المتوقع الشهر ده</span></div></div></div>' +
+            '<div class="jme-stat-tot"><b>' + money(expected(head.id)) + ' ج.م</b><span>المتوقع الشهر ده</span></div></div></div>' +
             '<div class="jme-add"><input id="newname" type="text" placeholder="اسم العضو الجديد" aria-label="اسم العضو الجديد" value="' + esc(ui.draft) + '"><button type="button" class="jme-btn-solid" data-act="add-name">أضف اسم</button></div>' +
-            '<div class="jme-thead" aria-hidden="true"><span>الاسم</span><span class="jme-c-month-h">الشهر</span><span>اليوم</span><span>المبلغ</span><span>الحالة</span></div>' +
+            '<div class="jme-thead" aria-hidden="true"><span>الاسم</span><span class="jme-c-month-h">الدفع</span><span>اليوم</span><span>الحالة</span></div>' +
             '<div>' + rows + '</div>' +
             '<p class="jme-hint">' + hint + '</p>' +
             '<button type="button" class="jme-ghost jme-newcircle" data-act="new-circle">اعمل جمعية جديدة</button>' +
             '</div>';
     }
 
-    function detailScreen(member) {
+    function detailScreen(head, member) {
         var rec = recOf(member.id) || {};
         var st = statusOf(rec);
         var html = '<div>' +
             '<button type="button" class="jme-back" data-act="close-detail"><span aria-hidden="true">›</span> رجوع للقائمة</button>' +
             '<div class="jme-who"><div class="jme-av" aria-hidden="true">' + esc(member.name.slice(0, 1)) + '</div>' +
-            '<div><div class="jme-who-name">' + esc(member.name) + '</div><div class="jme-who-sub">' + monthLabel(month) + ' · القسط ' + money(CIRCLE.amount) + ' ج.م</div></div></div>';
+            '<div><div class="jme-who-name">' + esc(member.name) + '</div><div class="jme-who-sub">' + FREQ[member.freq] + ' · ' + money(member.installment) + ' ج.م · المبلغ الكلي ' + money(member.total) + ' ج.م</div></div></div>' +
+            '<div class="jme-codecard jme-codecard-sm">' +
+            '<div class="jme-code-lb">كود العضو</div>' +
+            '<div class="jme-code" dir="ltr">' + esc(member.code) + '</div>' +
+            '<div class="jme-code-actions"><button type="button" class="jme-share" data-act="copy-member" data-id="' + member.id + '">انسخ الكود</button>' +
+            '<a class="jme-share" href="' + shareLink('كودك في ' + head.circle + ': ' + member.code + '\nادخل التطبيق، اختار «أنا عضو»، واكتب اسمك والكود.') + '" target="_blank" rel="noreferrer">ابعتهوله على واتساب</a></div>' +
+            '<button type="button" class="jme-ghost jme-code-new" data-act="new-code" data-id="' + member.id + '">كود جديد للعضو</button>' +
+            '</div>';
 
         if (member.joined) {
-            html += '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل بيك<small>العضو ده خش بالكود، وسجله مربوط بسجلك.</small></div></div>';
+            html += '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل بيك<small>العضو ده سجل بالكود، وسجله مربوط بسجلك.</small></div></div>';
         } else {
-            html += '<div class="jme-linkbar is-off">' + linkIcon() + '<div>لسه ما خشش بالكود<small>الاسم ده إنت اللي ضفته. لما يخش بالكود هيظهر متوصل.</small></div></div>';
+            html += '<div class="jme-linkbar is-off">' + linkIcon() + '<div>لسه ما سجلش<small>ابعتله كوده. أول ما يسجل، هيتوصل بيك هنا.</small></div></div>';
         }
 
         if (st === 'wait') {
             html += '<div class="jme-alert"><div class="jme-alert-t"><span class="jme-alert-ic" aria-hidden="true">!</span> محتاج تأكيدك</div>' +
-                '<div class="jme-alert-d">' + esc(member.name) + ' سجل إنه دفع ' + money(CIRCLE.amount) + ' ج.م' + (rec.m ? ' يوم ' + rec.m + ' ' + monthLabel(month, true) : '') + '. لحد ما تأكد، الدفعة مش محسوبة على حد.</div></div>';
+                '<div class="jme-alert-d">' + esc(member.name) + ' سجل إنه دفع ' + money(member.installment) + ' ج.م' + (rec.m ? ' يوم ' + rec.m + ' ' + monthLabel(month, true) : '') + '. لحد ما تأكد، الدفعة مش محسوبة على حد.</div></div>';
         } else if (st === 'canceled') {
             html += '<div class="jme-alert"><div class="jme-alert-t"><span class="jme-alert-ic" aria-hidden="true">!</span> الدفعة دي ملغية</div>' +
                 '<div class="jme-alert-d">إنت لغيت الدفع ده. ' + esc(member.name) + ' شايف إنه ما اتأكدش، ولسه مسجل عليه لسه.</div></div>';
@@ -250,12 +304,12 @@
         html += '<div class="jme-recs">' +
             '<div class="jme-rec"><div class="jme-rec-lb">سجل العضو</div>' +
             (rec.m
-                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> سجل إنه دفع ' + money(CIRCLE.amount) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.m + ' ' + monthLabel(month, true) + '</div>'
+                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> سجل إنه دفع ' + money(member.installment) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.m + ' ' + monthLabel(month, true) + '</div>'
                 : '<div class="jme-rec-st"><span class="jme-tick n" aria-hidden="true">–</span> لسه ما سجلش</div><div class="jme-rec-dt">مفيش تسجيل من ناحية العضو</div>') +
             '</div>' +
             '<div class="' + (rec.h ? 'jme-rec' : 'jme-rec is-empty') + '"><div class="jme-rec-lb">تأكيد الرئيس</div>' +
             (rec.h
-                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> أكدت إنك استلمت ' + money(CIRCLE.amount) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.h + ' ' + monthLabel(month, true) + '</div>'
+                ? '<div class="jme-rec-st"><span class="jme-tick g" aria-hidden="true">✓</span> أكدت إنك استلمت ' + money(member.installment) + ' ج.م</div><div class="jme-rec-dt">يوم ' + rec.h + ' ' + monthLabel(month, true) + '</div>'
                 : '<div class="jme-rec-st"><span class="jme-tick n" aria-hidden="true">–</span> لسه ما أكدتش</div><div class="jme-rec-dt">مفيش تأكيد من ناحيتك</div>') +
             '</div></div>';
 
@@ -269,29 +323,30 @@
         return html;
     }
 
-    function codeScreen() {
+    function freqButtons() {
+        return '<div class="jme-seg">' + ['daily', 'weekly', 'monthly'].map(function (key) {
+            return '<button type="button" class="jme-seg-b' + (ui.join.freq === key ? ' is-on' : '') + '" data-act="freq" data-id="' + key + '">' + FREQ[key] + '</button>';
+        }).join('') + '</div>';
+    }
+
+    function joinScreen() {
         return '<div>' +
             '<button type="button" class="jme-back" data-act="leave"><span aria-hidden="true">›</span> رجوع</button>' +
-            '<p class="jme-role-lead">ادخل بكود الدعوة</p>' +
-            '<p class="jme-fine jme-fine-top">الكود بيجي من رئيس الجمعية. اكتبه هنا واختار اسمك.</p>' +
-            '<div class="jme-field"><label for="code">كود الدعوة</label><input id="code" inputmode="numeric" maxlength="6" dir="ltr" placeholder="0000" value="' + esc(ui.code) + '"></div>' +
-            (ui.codeError ? '<p class="jme-error">' + esc(ui.codeError) + '</p>' : '') +
-            '<button type="button" class="jme-primary" data-act="try-code">ادخل الجمعية</button>' +
-            (state.circle ? '<p class="jme-fine jme-fine-top">للتجربة: الكود <b dir="ltr">' + esc(state.circle.code) + '</b></p>' : '') +
+            '<p class="jme-role-lead">ادخل جمعيتك</p>' +
+            '<p class="jme-fine jme-fine-top">الكود بيجي من رئيس الجمعية على واتساب. اكتبه مع اسمك، وهتخش جمعيته على طول.</p>' +
+            '<div class="jme-field"><label for="jname">الاسم</label><input id="jname" placeholder="اسمك" value="' + esc(ui.join.name) + '"></div>' +
+            '<div class="jme-field"><label for="jcode">الكود</label><input id="jcode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="0000" value="' + esc(ui.join.code) + '"></div>' +
+            '<div class="jme-field"><label>الدفع</label>' + freqButtons() + '</div>' +
+            '<div class="jme-row2">' +
+            '<div class="jme-field"><label for="jinst">المبلغ</label><input id="jinst" inputmode="numeric" placeholder="1,000" value="' + esc(ui.join.installment) + '"></div>' +
+            '<div class="jme-field"><label for="jtotal">المبلغ الكلي</label><input id="jtotal" inputmode="numeric" placeholder="12,000" value="' + esc(ui.join.total) + '"></div>' +
+            '</div>' +
+            (ui.joinError ? '<p class="jme-error">' + esc(ui.joinError) + '</p>' : '') +
+            '<button type="button" class="jme-primary" data-act="join">ادخل الجمعية</button>' +
             '</div>';
     }
 
-    function pickerScreen() {
-        var rows = state.members.map(function (member) {
-            return '<button type="button" class="jme-pick" data-act="pick" data-id="' + member.id + '"><span>' + esc(member.name) + '</span>' +
-                (member.joined ? '<span class="jme-link">' + linkIcon() + ' متوصل</span>' : '<span class="jme-nolink">جديد</span>') + '</button>';
-        }).join('');
-        return '<div class="jme-picker"><p class="jme-role-lead">' + esc(state.circle.name) + '</p>' +
-            '<p class="jme-fine jme-fine-top">اختار اسمك من قائمة الجمعية عشان تربط حسابك بسجل رئيس الجمعية.</p>' +
-            '<div class="jme-namelist">' + rows + '</div></div>';
-    }
-
-    function memberScreen(person) {
+    function memberScreen(head, person) {
         var rec = recOf(person.id) || {};
         var st = statusOf(rec);
         var note = st === 'both'
@@ -312,8 +367,8 @@
         }
         var compare = '';
         if (st === 'wait' || st === 'canceled') {
-            compare = '<div class="jme-compare"><div><span>سجلك إنت</span><b>' + (rec.m ? 'سجلت إنك دفعت ' + money(CIRCLE.amount) : 'لسه') + '</b></div>' +
-                '<div><span>تأكيد الرئيس</span><b>' + (rec.h ? 'أكد إنه استلم ' + money(CIRCLE.amount) : 'لسه ما أكدش') + '</b></div></div>';
+            compare = '<div class="jme-compare"><div><span>سجلك إنت</span><b>' + (rec.m ? 'سجلت إنك دفعت ' + money(person.installment) : 'لسه') + '</b></div>' +
+                '<div><span>تأكيد الرئيس</span><b>' + (rec.h ? 'أكد إنه استلم ' + money(person.installment) : 'لسه ما أكدش') + '</b></div></div>';
         }
         var rows = CIRCLE.months.map(function (item) {
             var rowRec = state.records[person.id + '|' + item];
@@ -321,20 +376,21 @@
             return '<div class="' + (item === month ? 'jme-row4 is-now' : 'jme-row4') + '">' +
                 '<span class="jme-name">' + monthLabel(item, true) + '<i class="jme-yr"> ' + parts(item).y + '</i></span>' +
                 '<span class="jme-dim">' + (rowStatus === 'both' && rowRec && rowRec.h ? String(rowRec.h) : '—') + '</span>' +
-                '<span class="' + (rowStatus === 'both' ? '' : 'jme-dim') + '">' + money(CIRCLE.amount) + '</span>' +
+                '<span class="' + (rowStatus === 'both' ? '' : 'jme-dim') + '">' + money(person.installment) + '</span>' +
                 '<span>' + badge(rowStatus) + '</span></div>';
         }).join('');
         return '<div>' +
-            '<div class="jme-topbar"><span class="jme-topbar-t">عضو في ' + esc(state.circle.name) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
-            '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل برئيس الجمعية: ' + esc(state.circle.head) + '<small>سجلك مربوط بسجله. أي دفعة بتتأكد من الطرفين.</small></div></div>' +
+            '<div class="jme-topbar"><span class="jme-topbar-t">عضو في ' + esc(head.circle) + '</span><button type="button" class="jme-leave" data-act="leave">خروج</button></div>' +
+            '<div class="jme-linkbar">' + linkIcon() + '<div>متوصل برئيس الجمعية: ' + esc(head.name) + ' · كود ' + esc(head.id) + '<small>سجلك مربوط بسجله. أي دفعة بتتأكد من الطرفين.</small></div></div>' +
             '<div class="jme-mcard">' +
             '<div class="jme-mc-top"><b>' + monthLabel(month) + '</b>' + badge(st) + '</div>' +
-            '<div class="jme-amt"><b>' + money(CIRCLE.amount) + '</b><span>ج.م · قسط الشهر</span></div>' +
+            '<div class="jme-amt"><b>' + money(person.installment) + '</b><span>ج.م · ' + FREQ[person.freq] + '</span></div>' +
             '<p class="jme-mc-note">' + note + '</p>' +
             (rec.note ? '<p class="jme-note-line">' + esc(rec.note) + '</p>' : '') +
             '<div class="jme-actions">' + buttons + '</div>' +
             compare +
             '</div>' +
+            '<div class="jme-chips"><span>المبلغ الكلي ' + money(person.total) + ' ج.م</span><span>' + FREQ[person.freq] + '</span></div>' +
             '<div class="jme-thead jme-thead-4" aria-hidden="true"><span>الشهر</span><span>اليوم</span><span>المبلغ</span><span>الحالة</span></div>' +
             '<div>' + rows + '</div></div>';
     }
@@ -342,29 +398,41 @@
     function render() {
         var app = document.getElementById('app');
         var s = session();
-        var person = me();
-        var html;
-        if (!s.role) html = ui.creating ? createScreen() : roleScreen();
-        else if (s.role === 'head') {
-            if (!state.circle || ui.creating) html = createScreen();
+        var html = '';
+        var person = s.memberId ? memberOf(s.memberId) : null;
+        var head = s.role === 'head' ? (s.headId ? headOf(s.headId) : null) : (person ? headOf(person.headId) : null);
+        if (!s.role) {
+            html = ui.creating ? createScreen() : ui.pickingHead ? headPicker() : roleScreen();
+        } else if (s.role === 'head') {
+            if (ui.creating) html = createScreen();
+            else if (!head) html = ui.pickingHead || state.heads.length > 1 ? headPicker() : roleScreen();
             else if (ui.openId) {
-                var open = state.members.filter(function (m) { return m.id === ui.openId; })[0];
-                html = open ? detailScreen(open) : headScreen();
-            } else html = headScreen();
+                var open = memberOf(ui.openId);
+                html = open ? detailScreen(head, open) : headScreen(head);
+            } else html = headScreen(head);
         } else {
-            if (!person) html = ui.picking ? pickerScreen() : codeScreen();
-            else html = memberScreen(person);
+            if (!person) html = joinScreen();
+            else if (!head) html = joinScreen();
+            else html = memberScreen(head, person);
         }
         app.innerHTML = html;
         bind();
     }
 
     function bind() {
-        var codeInput = document.getElementById('code');
-        if (codeInput) {
-            codeInput.addEventListener('input', function () { ui.code = this.value; ui.codeError = ''; });
-            codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tryCode(); } });
+        function on(id, handler, key) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('input', function () {
+                ui.join[key] = this.value;
+                if (key === 'code' || key === 'name') ui.joinError = '';
+            });
+            if (handler) el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); handler(); } });
         }
+        on('jname', join, 'name');
+        on('jcode', join, 'code');
+        on('jinst', null, 'installment');
+        on('jtotal', null, 'total');
         var newName = document.getElementById('newname');
         if (newName) {
             newName.addEventListener('input', function () { ui.draft = this.value; });
@@ -384,10 +452,13 @@
 
     function addName() {
         var name = (ui.draft || '').trim();
-        if (!name) return;
-        var id = 'm' + (state.members.length + 1 + Math.floor(Math.random() * 1000));
+        var s = session();
+        if (!name || !s.headId) return;
+        var id = 'x' + Date.now().toString(36) + Math.floor(Math.random() * 100);
         ui.draft = '';
-        commit({ members: state.members.concat([{ id: id, name: name }]) });
+        state.members = state.members.concat([{ id: id, headId: s.headId, name: name, code: newMemberCode(), freq: 'monthly', installment: 1000, total: 12000, joined: false }]);
+        save();
+        render();
     }
     function addCreateName() {
         var name = (ui.createDraft || '').trim();
@@ -399,12 +470,17 @@
     function createCircle() {
         var names = ui.createNames.map(function (n) { return String(n).trim(); }).filter(Boolean);
         if (!names.length) return;
-        state = {
-            circle: { name: (ui.createName || '').trim() || 'جمعية الشلة', head: (ui.createHead || '').trim() || 'رئيس الجمعية', code: newCode() },
-            members: names.map(function (name, i) { return { id: 'm' + (i + 1), name: name }; }),
-            records: {},
-            session: { role: 'head' }
-        };
+        var headId = newHeadId();
+        var used = state.members.map(function (m) { return m.code; });
+        var head = { id: headId, name: (ui.createHead || '').trim() || 'رئيس الجمعية', circle: (ui.createName || '').trim() || 'جمعية جديدة' };
+        var fresh = names.map(function (name, i) {
+            var code = newDigits(used);
+            used.push(code);
+            return { id: headId + '-' + (i + 1), headId: headId, name: name, code: code, freq: 'monthly', installment: 1000, total: 12000, joined: false };
+        });
+        state.heads = state.heads.concat([head]);
+        state.members = state.members.concat(fresh);
+        state.session = { role: 'head', headId: headId };
         ui.creating = false;
         ui.openId = null;
         save();
@@ -412,22 +488,33 @@
     }
     function leave() {
         ui.openId = null;
-        ui.picking = false;
-        ui.code = '';
-        ui.codeError = '';
+        ui.pickingHead = false;
         ui.creating = false;
         ui.draft = '';
-        commit({ session: { role: null } });
+        ui.joinError = '';
+        state.session = { role: null };
+        save();
+        render();
     }
-    function tryCode() {
-        if (!state.circle) { ui.codeError = 'مفيش جمعية على الجهاز ده لسه. اطلب من رئيس الجمعية يعملك كود.'; render(); return; }
-        if ((ui.code || '').trim() === state.circle.code) { ui.codeError = ''; ui.picking = true; render(); }
-        else { ui.codeError = 'الكود مش صح. راجع الكود اللي وصلك من رئيس الجمعية.'; render(); }
-    }
-    function pickMember(id) {
-        state.members = state.members.map(function (m) { return m.id === id ? { id: m.id, name: m.name, joined: true } : m; });
-        state.session = { role: 'member', meId: id };
-        ui.picking = false;
+    function join() {
+        var name = (ui.join.name || '').trim();
+        var code = (ui.join.code || '').trim();
+        var installment = Number(String(ui.join.installment || '').replace(/[^0-9]/g, ''));
+        var total = Number(String(ui.join.total || '').replace(/[^0-9]/g, ''));
+        if (!name) { ui.joinError = 'اكتب اسمك.'; render(); return; }
+        if (!code) { ui.joinError = 'اكتب الكود اللي وصلك من رئيس الجمعية.'; render(); return; }
+        var member = byCode(code);
+        if (!member) { ui.joinError = 'الكود مش صح. راجع الكود اللي وصلك من رئيس الجمعية.'; render(); return; }
+        if (!installment) { ui.joinError = 'اكتب المبلغ اللي بتدفعه.'; render(); return; }
+        state.members = state.members.map(function (m) {
+            if (m.id !== member.id) return m;
+            return {
+                id: m.id, headId: m.headId, code: m.code, name: name,
+                freq: ui.join.freq || m.freq, installment: installment, total: total || m.total, joined: true
+            };
+        });
+        state.session = { role: 'member', memberId: member.id };
+        ui.joinError = '';
         save();
         render();
     }
@@ -436,17 +523,16 @@
         state = seed();
         ui.openId = null;
         ui.creating = false;
-        ui.picking = false;
-        ui.code = '';
-        ui.codeError = '';
+        ui.pickingHead = false;
+        ui.joinError = '';
         save();
         render();
     }
-    function copyCode() {
-        var code = state.circle.code;
-        var done = function () { setSaved('اتنسخ الكود: ' + code); };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, done);
-        else done();
+    function flash(text) { setSaved(text); }
+    function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () { flash(label + ': ' + text); }, function () { flash(label + ': ' + text); });
+        } else flash(label + ': ' + text);
     }
 
     document.addEventListener('click', function (event) {
@@ -454,10 +540,15 @@
         if (!el) return;
         var act = el.getAttribute('data-act');
         var id = el.getAttribute('data-id');
-        if (act === 'role-head') { ui.creating = !state.circle; if (state.circle) commit({ session: { role: 'head' } }); else render(); }
-        else if (act === 'role-member') commit({ session: { role: 'member' } });
-        else if (act === 'new-circle') { ui.creating = true; if (session().role !== 'head') commit({ session: { role: 'head' } }); else render(); }
-        else if (act === 'back-role') { ui.creating = false; leave(); }
+        var s = session();
+        if (act === 'role-head') {
+            ui.creating = false;
+            if (state.heads.length === 1) { state.session = { role: 'head', headId: state.heads[0].id }; save(); render(); }
+            else { ui.pickingHead = true; render(); }
+        } else if (act === 'enter-head') { ui.pickingHead = false; state.session = { role: 'head', headId: id }; save(); render(); }
+        else if (act === 'role-member') { ui.joinError = ''; state.session = { role: 'member' }; save(); render(); }
+        else if (act === 'new-circle') { ui.creating = true; ui.pickingHead = false; render(); }
+        else if (act === 'back-role') { ui.creating = false; ui.pickingHead = false; if (s.role) leave(); else render(); }
         else if (act === 'drop-name') { ui.createNames = ui.createNames.filter(function (_, i) { return String(i) !== id; }); render(); }
         else if (act === 'add-create-name') addCreateName();
         else if (act === 'create-circle') createCircle();
@@ -467,12 +558,22 @@
         else if (act === 'cancel-claim') patch(id, { h: undefined, canceled: true, note: 'الرئيس لغى الدفع يوم ' + todayLabel() });
         else if (act === 'undo') patch(id, { h: undefined, canceled: false, note: undefined });
         else if (act === 'leave') leave();
-        else if (act === 'try-code') tryCode();
-        else if (act === 'pick') pickMember(id);
+        else if (act === 'freq') { ui.join.freq = id; render(); }
+        else if (act === 'join') join();
         else if (act === 'add-name') addName();
-        else if (act === 'member-claim') patch(session().meId, { m: todayDay(), canceled: false, note: undefined });
-        else if (act === 'member-undo') patch(session().meId, { m: undefined, canceled: false });
-        else if (act === 'copy') copyCode();
+        else if (act === 'member-claim') patch(s.memberId, { m: todayDay(), canceled: false, note: undefined });
+        else if (act === 'member-undo') patch(s.memberId, { m: undefined, canceled: false });
+        else if (act === 'copy-head') { var hh = headOf(s.headId); if (hh) copyText(hh.id, 'كود رئيس الجمعية'); }
+        else if (act === 'copy-member') { var mm = memberOf(id); if (mm) copyText(mm.code, 'كود العضو'); }
+        else if (act === 'new-code') {
+            var target = memberOf(id);
+            if (target) {
+                state.members = state.members.map(function (m) { return m.id === id ? { id: m.id, headId: m.headId, name: m.name, code: newMemberCode(), freq: m.freq, installment: m.installment, total: m.total, joined: false } : m; });
+                save();
+                render();
+                flash('كود جديد للعضو: ' + memberOf(id).code);
+            }
+        }
     });
 
     var resetBtn = document.getElementById('reset');
@@ -495,6 +596,7 @@
         installNote.textContent = text;
         installNote.hidden = !text;
     }
+    var MANUAL = 'لو مظهرش صندوق التثبيت: من كروم، النقط التلاتة ⋮ ← «إضافة إلى الشاشة الرئيسية».';
     window.addEventListener('beforeinstallprompt', function (event) {
         event.preventDefault();
         deferred = event;
@@ -508,15 +610,19 @@
     });
     if (installBtn) {
         installBtn.addEventListener('click', function () {
-            if (deferred) {
-                deferred.prompt();
-                deferred.userChoice.then(function (choice) {
-                    if (choice && choice.outcome === 'accepted') { setInstall('التطبيق متثبت ✓', false); note('التطبيق على الشاشة الرئيسية.'); }
-                    deferred = null;
-                });
-                return;
+            if (!deferred) { note(MANUAL); return; }
+            var promptEvent = deferred;
+            deferred = null;
+            try { promptEvent.prompt(); } catch (e) { note(MANUAL); return; }
+            setTimeout(function () { if (!installNote.textContent) note(MANUAL); }, 2500);
+            if (promptEvent.userChoice && promptEvent.userChoice.then) {
+                promptEvent.userChoice.then(function (choice) {
+                    if (choice && choice.outcome === 'accepted') {
+                        setInstall('التطبيق متثبت ✓', false);
+                        note('التطبيق على الشاشة الرئيسية. افتحه من الأيقونة زي أي تطبيق.');
+                    } else note(MANUAL);
+                }).catch(function () { note(MANUAL); });
             }
-            note('المتصفح ده مش بيسمح بالتثبيت من هنا. من كروم: النقط التلاتة ⋮ ← «إضافة إلى الشاشة الرئيسية».');
         });
     }
     if (standalone()) {

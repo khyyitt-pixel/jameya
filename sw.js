@@ -1,4 +1,4 @@
-var CACHE = 'jameya-v1';
+var CACHE = 'jameya-v3';
 var SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (event) {
@@ -13,12 +13,15 @@ self.addEventListener('activate', function (event) {
 
 self.addEventListener('fetch', function (event) {
     if (event.request.method !== 'GET') return;
-    event.respondWith(caches.match(event.request).then(function (hit) {
-        if (hit) return hit;
-        return fetch(event.request).then(function (response) {
-            return response;
-        }).catch(function () {
-            return caches.match('index.html');
+    var url = new URL(event.request.url);
+    if (url.origin !== self.location.origin) return;
+    event.respondWith(caches.open(CACHE).then(function (cache) {
+        return cache.match(event.request).then(function (hit) {
+            var network = fetch(event.request).then(function (response) {
+                if (response && response.status === 200) cache.put(event.request, response.clone());
+                return response;
+            }).catch(function () { return hit; });
+            return hit || network;
         });
     }));
 });
