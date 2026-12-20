@@ -234,3 +234,170 @@ grant execute on function jameya.delete_circle(uuid) to authenticated;
 grant execute on function jameya.add_member(uuid, text, text, numeric, numeric) to authenticated;
 grant execute on function jameya.set_member(uuid, text, numeric, numeric) to authenticated;
 grant execute on function jameya.head_patch(uuid, text, int, text, int) to authenticated;
+-- expose the API through public functions with a jameya_ prefix
+create or replace function public.jameya_create_circle(p_name text)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_code text; v_row jameya.circles;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if coalesce(trim(p_name),'') = '' then raise exception 'name required'; end if;
+  loop
+    v_code := lpad((1000 + floor(random()*9000))::int::text, 4, '0');
+    exit when not exists (select 1 from jameya.circles c where c.code = v_code);
+  end loop;
+  insert into jameya.circles (owner, name, code) values (auth.uid(), trim(p_name), v_code) returning * into v_row;
+  return json_build_object('id', v_row.id, 'name', v_row.name, 'code', v_row.code);
+end $$;
+
+create or replace function public.jameya_list_circles()
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v json;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select coalesce(json_agg(json_build_object(
+      'id', c.id, 'name', c.name, 'code', c.code,
+      'members', (select count(*) from jameya.members m where m.circle_id = c.id),
+      'pending', (select count(*) from jameya.records r where r.circle_id = c.id and r.m is not null and r.h is null and r.canceled = false)
+    ) order by c.created_at), '[]'::json) into v
+    from jameya.circles c where c.owner = auth.uid();
+  return v;
+end $$;
+
+create or replace function public.jameya_circle_state(p_circle uuid)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_circle jameya.circles; v_members json; v_records json;
+begin
+  select * into v_circle from jameya.circles c where c.id = p_circle and c.owner = auth.uid();
+  if v_circle.id is null then raise exception 'not your circle'; end if;
+  select coalesce(json_agg(json_build_object(
+      'id', m.id, 'name', m.name, 'freq', m.freq, 'installment', m.installment,
+      'total', m.total, 'joined', m.joined) order by m.created_at), '[]'::json)
+    into v_members from jameya.members m where m.circle_id = v_circle.id;
+  select coalesce(json_agg(json_build_object(
+      'member_id', r.member_id, 'month', r.month, 'unit', r.unit, 'm', r.m,
+      'amount', r.amount, 'h', r.h, 'canceled', r.canceled, 'c', r.c)), '[]'::json)
+    into v_records from jameya.records r where r.circle_id = v_circle.id;
+  return json_build_object(
+    'circle', json_build_object('id', v_circle.id, 'name', v_circle.name, 'code', v_circle.code),
+    'members', v_members, 'records', v_records);
+end $$;
+
+create or replace function public.jameya_add_member(p_circle uuid, p_name text, p_freq text, p_inst numeric, p_total numeric)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_row jameya.members;
+begin
+  if not exists (select 1 from jameya.circles c where c.id = p_circle and c.owner = auth.uid()) then
+    raise exception 'not your circle';
+  end if;
+  insert into jameya.members (circle_id, name, freq, installment, total, joined)
+  values (p_circle, trim(p_name), coalesce(p_freq,''), coalesce(p_inst,0), coalesce(p_total,0), false)
+  returning * into v_row;
+  return json_build_object('id', v_row.id, 'name', v_row.name, 'freq', v_row.freq,
+    'installment', v_row.installment, 'total', v_row.total, 'joined', v_row.joined);
+end $$;
+
+create or replace function public.jameya_set_member(p_member uuid, p_freq text, p_inst numeric, p_total numeric)
+returns void language plpgsql security definer set search_path = jameya, public as $$
+begin
+  update jameya.members m
+     set freq = coalesce(p_freq, m.freq),
+         installment = coalesce(p_inst, m.installment),
+         total = coalesce(p_total, m.total)
+   where m.id = p_member
+     and exists (select 1 from jameya.circles c where c.id = m.circle_id and c.owner = auth.uid());
+end $$;
+
+create or replace function public.jameya_delete_circle(p_id uuid)
+returns void language plpgsql security definer set search_path = jameya, public as $$
+begin
+  delete from jameya.circles where id = p_id and owner = auth.uid();
+end $$;
+
+create or replace function public.jameya_head_patch(p_member uuid, p_month text, p_unit int, p_action text, p_day int)
+returns void language plpgsql security definer set search_path = jameya, public as $$
+declare v_member jameya.members;
+begin
+  select * into v_member from jameya.members m
+   where m.id = p_member
+     and exists (select 1 from jameya.circles c where c.id = m.circle_id and c.owner = auth.uid());
+  if v_member.id is null then raise exception 'not your member'; end if;
+  if p_action = 'confirm' then
+    insert into jameya.records (member_id, circle_id, month, unit, h, canceled)
+    values (v_member.id, v_member.circle_id, p_month, p_unit, p_day, false)
+    on conflict (member_id, month, unit) do update set h = p_day, canceled = false;
+  elsif p_action = 'cancel' then
+    update jameya.records set h = null, canceled = true where member_id = v_member.id and month = p_month and unit = p_unit;
+  elsif p_action = 'undo' then
+    update jameya.records set h = null, canceled = false where member_id = v_member.id and month = p_month and unit = p_unit;
+  elsif p_action = 'collect' then
+    insert into jameya.records (member_id, circle_id, month, unit, c)
+    values (v_member.id, v_member.circle_id, p_month, p_unit, v_member.total)
+    on conflict (member_id, month, unit) do update set c = v_member.total;
+  elsif p_action = 'uncollect' then
+    update jameya.records set c = null where member_id = v_member.id and month = p_month and unit = p_unit;
+  end if;
+end $$;
+
+create or replace function public.jameya_join_circle(p_code text, p_name text, p_freq text, p_inst numeric, p_total numeric)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_circle jameya.circles; v_member jameya.members;
+begin
+  select * into v_circle from jameya.circles c where c.code = regexp_replace(coalesce(p_code,''), '[^0-9]', '', 'g');
+  if v_circle.id is null then raise exception 'no such code'; end if;
+  if coalesce(trim(p_name),'') = '' then raise exception 'name required'; end if;
+  if coalesce(p_freq,'') = '' then raise exception 'period required'; end if;
+  if coalesce(p_inst,0) <= 0 then raise exception 'amount required'; end if;
+  select * into v_member from jameya.members m
+   where m.circle_id = v_circle.id and lower(trim(m.name)) = lower(trim(p_name)) limit 1;
+  if v_member.id is null then
+    insert into jameya.members (circle_id, name, freq, installment, total, joined)
+    values (v_circle.id, trim(p_name), p_freq, p_inst, coalesce(p_total,0), true)
+    returning * into v_member;
+  else
+    update jameya.members m set freq = p_freq, installment = p_inst,
+      total = coalesce(nullif(p_total,0), m.total), joined = true
+     where m.id = v_member.id returning * into v_member;
+  end if;
+  return json_build_object('member_id', v_member.id, 'token', v_member.token,
+    'circle_name', v_circle.name, 'circle_code', v_circle.code, 'member_name', v_member.name);
+end $$;
+
+create or replace function public.jameya_member_state(p_token text)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_member jameya.members; v_circle jameya.circles; v_records json;
+begin
+  select * into v_member from jameya.members m where m.token = p_token;
+  if v_member.id is null then raise exception 'unknown member'; end if;
+  select * into v_circle from jameya.circles c where c.id = v_member.circle_id;
+  select coalesce(json_agg(json_build_object('month', r.month, 'unit', r.unit, 'm', r.m,
+      'amount', r.amount, 'h', r.h, 'canceled', r.canceled, 'c', r.c)), '[]'::json)
+    into v_records from jameya.records r where r.member_id = v_member.id;
+  return json_build_object(
+    'member', json_build_object('id', v_member.id, 'name', v_member.name, 'freq', v_member.freq,
+      'installment', v_member.installment, 'total', v_member.total),
+    'circle', json_build_object('name', v_circle.name, 'code', v_circle.code),
+    'records', v_records);
+end $$;
+
+create or replace function public.jameya_member_claim(p_token text, p_month text, p_unit int, p_amount numeric, p_day int)
+returns void language plpgsql security definer set search_path = jameya, public as $$
+declare v_member jameya.members;
+begin
+  select * into v_member from jameya.members m where m.token = p_token;
+  if v_member.id is null then raise exception 'unknown member'; end if;
+  if coalesce(p_amount,0) <= 0 then raise exception 'amount required'; end if;
+  insert into jameya.records (member_id, circle_id, month, unit, m, amount, h, canceled, c)
+  values (v_member.id, v_member.circle_id, p_month, p_unit, p_day, p_amount, null, false, null)
+  on conflict (member_id, month, unit) do update set m = excluded.m, amount = excluded.amount, h = null, canceled = false;
+end $$;
+
+grant execute on function public.jameya_create_circle(text) to authenticated;
+grant execute on function public.jameya_list_circles() to authenticated;
+grant execute on function public.jameya_circle_state(uuid) to authenticated;
+grant execute on function public.jameya_add_member(uuid, text, text, numeric, numeric) to authenticated;
+grant execute on function public.jameya_set_member(uuid, text, numeric, numeric) to authenticated;
+grant execute on function public.jameya_delete_circle(uuid) to authenticated;
+grant execute on function public.jameya_head_patch(uuid, text, int, text, int) to authenticated;
+grant execute on function public.jameya_join_circle(text, text, text, numeric, numeric) to anon, authenticated;
+grant execute on function public.jameya_member_state(text) to anon, authenticated;
+grant execute on function public.jameya_member_claim(text, text, int, numeric, int) to anon, authenticated;
