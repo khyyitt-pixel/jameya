@@ -401,3 +401,85 @@ grant execute on function public.jameya_head_patch(uuid, text, int, text, int) t
 grant execute on function public.jameya_join_circle(text, text, text, numeric, numeric) to anon, authenticated;
 grant execute on function public.jameya_member_state(text) to anon, authenticated;
 grant execute on function public.jameya_member_claim(text, text, int, numeric, int) to anon, authenticated;
+-- hardening: no PUBLIC execute, and a member key rotates when he re-joins
+revoke execute on function public.jameya_create_circle(text) from public;
+revoke execute on function public.jameya_list_circles() from public;
+revoke execute on function public.jameya_circle_state(uuid) from public;
+revoke execute on function public.jameya_add_member(uuid, text, text, numeric, numeric) from public;
+revoke execute on function public.jameya_set_member(uuid, text, numeric, numeric) from public;
+revoke execute on function public.jameya_delete_circle(uuid) from public;
+revoke execute on function public.jameya_head_patch(uuid, text, int, text, int) from public;
+revoke execute on function public.jameya_join_circle(text, text, text, numeric, numeric) from public;
+revoke execute on function public.jameya_member_state(text) from public;
+revoke execute on function public.jameya_member_claim(text, text, int, numeric, int) from public;
+
+grant execute on function public.jameya_create_circle(text) to authenticated;
+grant execute on function public.jameya_list_circles() to authenticated;
+grant execute on function public.jameya_circle_state(uuid) to authenticated;
+grant execute on function public.jameya_add_member(uuid, text, text, numeric, numeric) to authenticated;
+grant execute on function public.jameya_set_member(uuid, text, numeric, numeric) to authenticated;
+grant execute on function public.jameya_delete_circle(uuid) to authenticated;
+grant execute on function public.jameya_head_patch(uuid, text, int, text, int) to authenticated;
+grant execute on function public.jameya_join_circle(text, text, text, numeric, numeric) to anon, authenticated;
+grant execute on function public.jameya_member_state(text) to anon, authenticated;
+grant execute on function public.jameya_member_claim(text, text, int, numeric, int) to anon, authenticated;
+
+create or replace function public.jameya_join_circle(p_code text, p_name text, p_freq text, p_inst numeric, p_total numeric)
+returns json language plpgsql security definer set search_path = jameya, public as $$
+declare v_circle jameya.circles; v_member jameya.members;
+begin
+  select * into v_circle from jameya.circles c where c.code = regexp_replace(coalesce(p_code,''), '[^0-9]', '', 'g');
+  if v_circle.id is null then raise exception 'no such code'; end if;
+  if coalesce(trim(p_name),'') = '' then raise exception 'name required'; end if;
+  if coalesce(p_freq,'') = '' then raise exception 'period required'; end if;
+  if coalesce(p_inst,0) <= 0 then raise exception 'amount required'; end if;
+  select * into v_member from jameya.members m
+   where m.circle_id = v_circle.id and lower(trim(m.name)) = lower(trim(p_name)) limit 1;
+  if v_member.id is null then
+    insert into jameya.members (circle_id, name, freq, installment, total, joined)
+    values (v_circle.id, trim(p_name), p_freq, p_inst, coalesce(p_total,0), true)
+    returning * into v_member;
+  else
+    update jameya.members m
+       set freq = p_freq,
+           installment = p_inst,
+           total = coalesce(nullif(p_total,0), m.total),
+           joined = true,
+           token = encode(gen_random_bytes(18), 'hex')
+     where m.id = v_member.id
+     returning * into v_member;
+  end if;
+  return json_build_object('member_id', v_member.id, 'token', v_member.token,
+    'circle_name', v_circle.name, 'circle_code', v_circle.code, 'member_name', v_member.name);
+end $$;
+create or replace function public.jameya_join_circle(p_code text, p_name text, p_freq text, p_inst numeric, p_total numeric)
+returns json language plpgsql security definer set search_path = jameya, public, extensions as $$
+declare v_circle jameya.circles; v_member jameya.members;
+begin
+  select * into v_circle from jameya.circles c where c.code = regexp_replace(coalesce(p_code,''), '[^0-9]', '', 'g');
+  if v_circle.id is null then raise exception 'no such code'; end if;
+  if coalesce(trim(p_name),'') = '' then raise exception 'name required'; end if;
+  if coalesce(p_freq,'') = '' then raise exception 'period required'; end if;
+  if coalesce(p_inst,0) <= 0 then raise exception 'amount required'; end if;
+  select * into v_member from jameya.members m
+   where m.circle_id = v_circle.id and lower(trim(m.name)) = lower(trim(p_name)) limit 1;
+  if v_member.id is null then
+    insert into jameya.members (circle_id, name, freq, installment, total, joined)
+    values (v_circle.id, trim(p_name), p_freq, p_inst, coalesce(p_total,0), true)
+    returning * into v_member;
+  else
+    update jameya.members m
+       set freq = p_freq,
+           installment = p_inst,
+           total = coalesce(nullif(p_total,0), m.total),
+           joined = true,
+           token = encode(gen_random_bytes(18), 'hex')
+     where m.id = v_member.id
+     returning * into v_member;
+  end if;
+  return json_build_object('member_id', v_member.id, 'token', v_member.token,
+    'circle_name', v_circle.name, 'circle_code', v_circle.code, 'member_name', v_member.name);
+end $$;
+
+grant execute on function public.jameya_join_circle(text, text, text, numeric, numeric) to anon, authenticated;
+revoke execute on function public.jameya_join_circle(text, text, text, numeric, numeric) from public;
